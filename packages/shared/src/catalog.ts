@@ -160,6 +160,26 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     ],
     drinkHookSummary: '垫底玩家或输给庄家的玩家自动按牌型梯度记罚酒。',
   },
+  {
+    id: 'texas-holdem',
+    name: '德州扑克',
+    subtitle: "Texas Hold'em · 无限注朋友局",
+    category: 'boardgame',
+    minPlayers: 2,
+    maxPlayers: 8,
+    durationMin: 20,
+    supportsBot: true,
+    supportsOffline: false,
+    tags: ['经典扑克', '边池结算', '可加人机'],
+    badge: '经典',
+    summary: '标准无限注德州扑克：2 张暗手牌 + 5 张公共牌，完整 10 级牌型与主边池结算，支持实时牌型提示与酒局/自定惩罚切换！',
+    quickRules: [
+      '每人发 2 张私密手牌，经翻牌前、翻牌(3张)、转牌(4张)、河牌(5张)四轮下注，最终从 7 张牌中挑出最强 5 张比大小。',
+      '牌型大小：皇家同花顺 > 同花顺 > 四条 > 葫芦 > 同花 > 顺子 > 三条 > 两对 > 一对 > 高牌；筹码归零可一键补码。',
+      '惩罚模式支持「标准酒局（弃牌 1 口 / 摊牌输 2 口 / All-in 爆仓半杯）」或「线下自定惩罚」。',
+    ],
+    drinkHookSummary: '标准模式弃牌喝 1 口、摊牌输喝 2 口、爆仓喝半杯；也可一键切换为线下自定惩罚。',
+  },
 ];
 
 export const GAME_MAP: Record<GameId, GameCatalogItem> = Object.fromEntries(

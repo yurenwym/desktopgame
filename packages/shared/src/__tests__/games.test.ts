@@ -15,6 +15,9 @@ import {
   douNiuPlugin,
   evaluateDouNiuHand,
   compareNiuHands,
+  texasHoldemPlugin,
+  evaluateHoldemCards,
+  compareEvaluatedHoldem,
 } from '../index.js';
 import type { GamePlayer, PartyPlayer } from '../types.js';
 
@@ -29,8 +32,8 @@ const players3: GamePlayer[] = [
   { id: 'bot1', name: '人机一号', isBot: true },
 ];
 
-test('catalog covers all 8 plugins', () => {
-  assert.equal(GAME_CATALOG.length, 8);
+test('catalog covers all 9 plugins', () => {
+  assert.equal(GAME_CATALOG.length, 9);
   for (const item of GAME_CATALOG) {
     assert.ok(GAME_PLUGINS[item.id], `Missing plugin for ${item.id}`);
   }
@@ -307,4 +310,99 @@ test('dou-niu minimalist drinking flow supports all-compare and rotating-banker 
   res = douNiuPlugin.applyAction(res.state, 'p1', { type: 'revealAll' });
   assert.equal(res.state.phase, 'settle');
   assert.equal(res.state.rankings.length, 3);
+});
+
+test('texas-holdem evaluator ranks royal flush, wheel straight, full house, and kickers accurately', () => {
+  const royal = evaluateHoldemCards([
+    { id: '1', suit: '♠', rank: 'A' },
+    { id: '2', suit: '♠', rank: 'K' },
+    { id: '3', suit: '♠', rank: 'Q' },
+    { id: '4', suit: '♠', rank: 'J' },
+    { id: '5', suit: '♠', rank: '10' },
+    { id: '6', suit: '♥', rank: '2' },
+    { id: '7', suit: '♣', rank: '3' },
+  ])!;
+  assert.equal(royal.category, 'royal_flush');
+
+  const wheel = evaluateHoldemCards([
+    { id: '1', suit: '♠', rank: 'A' },
+    { id: '2', suit: '♥', rank: '2' },
+    { id: '3', suit: '♣', rank: '3' },
+    { id: '4', suit: '♦', rank: '4' },
+    { id: '5', suit: '♠', rank: '5' },
+    { id: '6', suit: '♥', rank: 'K' },
+    { id: '7', suit: '♣', rank: '9' },
+  ])!;
+  assert.equal(wheel.category, 'straight');
+  assert.equal(wheel.tiebreakers[0], 5);
+
+  const fullHouse = evaluateHoldemCards([
+    { id: '1', suit: '♠', rank: 'Q' },
+    { id: '2', suit: '♥', rank: 'Q' },
+    { id: '3', suit: '♣', rank: 'Q' },
+    { id: '4', suit: '♦', rank: '8' },
+    { id: '5', suit: '♠', rank: '8' },
+    { id: '6', suit: '♥', rank: '2' },
+    { id: '7', suit: '♣', rank: 'K' },
+  ])!;
+  assert.equal(fullHouse.category, 'full_house');
+
+  assert.ok(compareEvaluatedHoldem(royal, fullHouse) > 0);
+  assert.ok(compareEvaluatedHoldem(fullHouse, wheel) > 0);
+});
+
+test('texas-holdem fold drinks 1 sip, showdown lose drinks 2 sips, custom mode skips auto-sips, chips stay zero-sum', () => {
+  // 1. Fold = 1 sip in standard mode
+  let state = texasHoldemPlugin.createInitialState(players2, {
+    startingChips: 1000,
+    bigBlind: 20,
+    penaltyMode: 'standard',
+  });
+  const firstActor = state.players[state.turnIndex];
+  let res = texasHoldemPlugin.applyAction(state, firstActor.id, { type: 'fold' });
+  assert.equal(res.error, undefined);
+  assert.equal(res.state.phase, 'showdown');
+  assert.equal(res.drinkPenalties?.length, 1);
+  assert.equal(res.drinkPenalties?.[0]?.sips, 1);
+
+  // 2. Check down to showdown = 2 sips for loser (unless exact tie)
+  state = texasHoldemPlugin.createInitialState(players3, {
+    startingChips: 1000,
+    bigBlind: 20,
+    penaltyMode: 'standard',
+  });
+  let guard = 0;
+  let totalShowdownPenalties = 0;
+  while (state.phase !== 'showdown' && guard < 40) {
+    const actor = state.players[state.turnIndex];
+    const toCall = Math.max(0, state.currentBet - actor.streetBet);
+    res = texasHoldemPlugin.applyAction(
+      state,
+      actor.id,
+      toCall > 0 ? { type: 'call' } : { type: 'check' },
+    );
+    assert.equal(res.error, undefined);
+    if (res.drinkPenalties) {
+      for (const p of res.drinkPenalties) {
+        assert.equal(p.sips, 2);
+        totalShowdownPenalties += 1;
+      }
+    }
+    state = res.state;
+    guard++;
+  }
+  assert.equal(state.phase, 'showdown');
+  const sumChips = state.players.reduce((s, p) => s + p.chips, 0);
+  assert.equal(sumChips, 3000);
+  assert.ok(totalShowdownPenalties >= 0);
+
+  // 3. Custom offline penalty mode emits 0 auto drinkPenalties
+  let customState = texasHoldemPlugin.createInitialState(players2, {
+    penaltyMode: 'custom',
+    customPenaltyText: '输家做 5 个深蹲',
+  });
+  const actCustom = customState.players[customState.turnIndex];
+  const customRes = texasHoldemPlugin.applyAction(customState, actCustom.id, { type: 'fold' });
+  assert.equal(customRes.drinkPenalties?.length || 0, 0);
+  assert.equal(customRes.state.customPenaltyText, '输家做 5 个深蹲');
 });

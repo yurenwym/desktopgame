@@ -66,6 +66,10 @@ export function PartyRoomView({
   const [dicePerPlayer, setDicePerPlayer] = useState(5);
   const [douNiuSpecial, setDouNiuSpecial] = useState(true);
   const [douNiuMode, setDouNiuMode] = useState<'all_compare' | 'rotating_banker'>('all_compare');
+  const [holdemChips, setHoldemChips] = useState<500 | 1000 | 2000>(1000);
+  const [holdemBigBlind, setHoldemBigBlind] = useState<20 | 40>(20);
+  const [holdemPenaltyMode, setHoldemPenaltyMode] = useState<'standard' | 'custom'>('standard');
+  const [holdemCustomPenalty, setHoldemCustomPenalty] = useState('');
 
   const me = room.players.find((p) => p.id === myPlayerId);
   const isHost = Boolean(me?.isHost);
@@ -99,6 +103,13 @@ export function PartyRoomView({
       options = { onesWild: diceOnesWild, dicePerPlayer };
     } else if (pickingGame.id === 'dou-niu') {
       options = { specialHands: douNiuSpecial, mode: douNiuMode };
+    } else if (pickingGame.id === 'texas-holdem') {
+      options = {
+        startingChips: holdemChips,
+        bigBlind: holdemBigBlind,
+        penaltyMode: holdemPenaltyMode,
+        customPenaltyText: holdemCustomPenalty,
+      };
     }
     onStartGame(pickingGame.id, options, autoFillBots);
     setPickingGame(null);
@@ -531,6 +542,75 @@ export function PartyRoomView({
                       className="accent-[var(--accent)]"
                     />
                   </label>
+                </div>
+              )}
+
+              {pickingGame.id === 'texas-holdem' && (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl card-elevated p-3.5">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="font-medium">初始筹码 & 盲注</span>
+                      <span className="font-mono text-[var(--accent)]">
+                        {holdemChips} · {holdemBigBlind / 2}/{holdemBigBlind}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([500, 1000, 2000] as const).map((c) => (
+                        <button
+                          key={c}
+                          onClick={() => setHoldemChips(c)}
+                          className={`rounded-lg py-1.5 font-medium ${
+                            holdemChips === c ? 'btn-primary' : 'btn-ghost'
+                          }`}
+                        >
+                          {c} 码
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                      {([20, 40] as const).map((bb) => (
+                        <button
+                          key={bb}
+                          onClick={() => setHoldemBigBlind(bb)}
+                          className={`rounded-lg py-1.5 font-medium ${
+                            holdemBigBlind === bb ? 'btn-primary' : 'btn-ghost'
+                          }`}
+                        >
+                          盲注 {bb / 2}/{bb}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl card-elevated p-3.5 space-y-2">
+                    <div className="font-medium">输家惩罚模式</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        onClick={() => setHoldemPenaltyMode('standard')}
+                        className={`rounded-lg py-1.5 font-medium ${
+                          holdemPenaltyMode === 'standard' ? 'btn-primary' : 'btn-ghost'
+                        }`}
+                      >
+                        弃1口 / 摊牌2口
+                      </button>
+                      <button
+                        onClick={() => setHoldemPenaltyMode('custom')}
+                        className={`rounded-lg py-1.5 font-medium ${
+                          holdemPenaltyMode === 'custom' ? 'btn-primary' : 'btn-ghost'
+                        }`}
+                      >
+                        线下自定惩罚
+                      </button>
+                    </div>
+                    {holdemPenaltyMode === 'custom' && (
+                      <input
+                        value={holdemCustomPenalty}
+                        onChange={(e) => setHoldemCustomPenalty(e.target.value)}
+                        placeholder="可填约定惩罚，如：输家做深蹲（留空则口头约定）"
+                        className="w-full rounded-lg border border-subtle bg-[var(--surface)] px-3 py-2 text-xs focus:border-[var(--accent)] focus:outline-none"
+                      />
+                    )}
+                  </div>
                 </div>
               )}
             </div>

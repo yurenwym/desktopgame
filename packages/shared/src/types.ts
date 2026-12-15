@@ -6,7 +6,8 @@ export type GameId =
   | 'color-clash'
   | 'liars-tavern'
   | 'word-mahjong'
-  | 'dou-niu';
+  | 'dou-niu'
+  | 'texas-holdem';
 
 export type GameCategory = 'drinking' | 'boardgame';
 export type DrinkIntensity = 'light' | 'tipsy' | 'wild';

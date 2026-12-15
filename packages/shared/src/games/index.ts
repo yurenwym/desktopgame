@@ -7,6 +7,7 @@ import { colorClashPlugin } from './color-clash.js';
 import { liarsTavernPlugin } from './liars-tavern.js';
 import { wordMahjongPlugin } from './word-mahjong.js';
 import { douNiuPlugin } from './dou-niu.js';
+import { texasHoldemPlugin } from './texas-holdem.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_PLUGINS: Record<GameId, GamePlugin<any, any, any>> = {
@@ -18,6 +19,7 @@ export const GAME_PLUGINS: Record<GameId, GamePlugin<any, any, any>> = {
   'liars-tavern': liarsTavernPlugin,
   'word-mahjong': wordMahjongPlugin,
   'dou-niu': douNiuPlugin,
+  'texas-holdem': texasHoldemPlugin,
 };
 
 export * from './miss-card.js';
@@ -28,3 +30,4 @@ export * from './color-clash.js';
 export * from './liars-tavern.js';
 export * from './word-mahjong.js';
 export * from './dou-niu.js';
+export * from './texas-holdem.js';

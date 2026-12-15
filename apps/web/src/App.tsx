@@ -45,6 +45,9 @@ const WordMahjongView = lazy(() =>
 const DouNiuView = lazy(() =>
   import('./views/games/DouNiuView').then((m) => ({ default: m.DouNiuView })),
 );
+const TexasHoldemView = lazy(() =>
+  import('./views/games/TexasHoldemView').then((m) => ({ default: m.TexasHoldemView })),
+);
 
 type NavTab = 'hall' | 'public' | 'local' | 'me';
 
@@ -338,6 +341,14 @@ export function App() {
               )}
               {gameBundle.gameId === 'dou-niu' && (
                 <DouNiuView
+                  view={gameBundle.view as never}
+                  myPlayerId={profile.playerId}
+                  onAction={dispatchGameAction}
+                  onTone={triggerTone}
+                />
+              )}
+              {gameBundle.gameId === 'texas-holdem' && (
+                <TexasHoldemView
                   view={gameBundle.view as never}
                   myPlayerId={profile.playerId}
                   onAction={dispatchGameAction}

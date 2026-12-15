@@ -2,6 +2,7 @@ import {
   Bomb,
   Club,
   Crown,
+  Diamond,
   Dices,
   Grid2x2,
   Layers,
@@ -35,6 +36,8 @@ export function GameGlyph({ id, className = 'h-5 w-5' }: { id: GameId; className
       return <Grid2x2 className={className} />;
     case 'dou-niu':
       return <Club className={className} />;
+    case 'texas-holdem':
+      return <Diamond className={className} />;
   }
 }
 
