@@ -15,7 +15,7 @@ interface MissCardViewProps {
   view: MissCardState;
   myPlayerId: string;
   isLocal?: boolean;
-  onAction: (action: Record<string, unknown>) => void;
+  onAction: (action: Record<string, unknown>, actorOverrideId?: string) => void;
   onTone: (type: SoundTone) => void;
 }
 
@@ -288,7 +288,7 @@ export function MissCardView({
                     disabled={!canUse}
                     onClick={() => {
                       onTone('win');
-                      onAction({ type: 'useProp', propId: prop.id });
+                      onAction({ type: 'useProp', propId: prop.id }, isLocal ? prop.ownerId : undefined);
                     }}
                     className="btn-primary rounded-lg px-3 py-1.5 text-[11px]"
                   >

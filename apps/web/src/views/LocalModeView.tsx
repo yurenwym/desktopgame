@@ -254,7 +254,7 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
           view={projected as never}
           myPlayerId="local"
           isLocal
-          onAction={(a) => dispatchLocalAction(a)}
+          onAction={(a, actorId) => dispatchLocalAction(a, actorId)}
           onTone={onTone}
         />
       )}
