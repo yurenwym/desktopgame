@@ -18,7 +18,11 @@ git reset --hard origin/main
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   echo "==> 使用 Docker Compose 构建并启动..."
-  PORT="$PORT" docker compose up -d --build
+  if docker ps >/dev/null 2>&1; then
+    PORT="$PORT" docker compose up -d --build
+  else
+    sudo PORT="$PORT" docker compose up -d --build
+  fi
   echo "==> 部署完成！访问地址: http://$(hostname -I | awk '{print $1}'):${PORT}"
 else
   echo "==> 未检测到 Docker Compose，改用 Node.js 直接构建..."
