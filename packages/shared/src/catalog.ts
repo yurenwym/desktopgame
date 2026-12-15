@@ -140,6 +140,26 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     ],
     drinkHookSummary: '有人成功胡牌时，点炮者（若捡牌胡）喝 2 口，其余未胡玩家各小酌 1 口。',
   },
+  {
+    id: 'dou-niu',
+    name: '斗牛',
+    subtitle: 'Niu Niu · 明牌抢庄拼牛',
+    category: 'boardgame',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMin: 10,
+    supportsBot: true,
+    supportsOffline: false,
+    tags: ['扑克', '明牌抢庄', '酒桌经典', '可加人机'],
+    badge: '新',
+    summary: '经典明牌抢庄斗牛：先看 4 张牌抢庄下注，亮第 5 张后挑 3 张凑 10 拼牛比大小，节奏明快极易上头！',
+    quickRules: [
+      'A 算 1 点，2–9 按面值，10/J/Q/K 均算 10 点；5 张牌中凑出 3 张之和为 10 的倍数即为「有牛」，余下 2 张之和的个位数为牛几（0 为牛牛）。',
+      '牌型大小：五小牛(×6) > 炸弹牛(×5) > 五花牛(×4) > 牛牛(×3) > 牛九~牛七(×2) > 牛六~牛一 > 没牛；同牌型比最大单牌与花色（♠>♥>♣>♦）。',
+      '支持手动挑 3 张凑十体验拼牛乐趣，也支持一键智能拼牛摊牌。',
+    ],
+    drinkHookSummary: '不敌庄家时按庄家牌型倍数记罚酒（牛牛及以上半杯），庄家坐庄净输同样触发小酌。',
+  },
 ];
 
 export const GAME_MAP: Record<GameId, GameCatalogItem> = Object.fromEntries(

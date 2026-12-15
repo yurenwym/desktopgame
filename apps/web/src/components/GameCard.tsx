@@ -1,5 +1,6 @@
 import {
   Bomb,
+  Club,
   Crown,
   Dices,
   Grid2x2,
@@ -27,6 +28,8 @@ export function GameGlyph({ id, className = 'h-5 w-5' }: { id: GameId; className
       return <Spade className={className} />;
     case 'word-mahjong':
       return <Grid2x2 className={className} />;
+    case 'dou-niu':
+      return <Club className={className} />;
   }
 }
 

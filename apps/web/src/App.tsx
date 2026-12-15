@@ -42,6 +42,9 @@ const LiarsTavernView = lazy(() =>
 const WordMahjongView = lazy(() =>
   import('./views/games/WordMahjongView').then((m) => ({ default: m.WordMahjongView })),
 );
+const DouNiuView = lazy(() =>
+  import('./views/games/DouNiuView').then((m) => ({ default: m.DouNiuView })),
+);
 
 type NavTab = 'hall' | 'public' | 'local' | 'me';
 
@@ -317,6 +320,14 @@ export function App() {
               )}
               {gameBundle.gameId === 'word-mahjong' && (
                 <WordMahjongView
+                  view={gameBundle.view as never}
+                  myPlayerId={profile.playerId}
+                  onAction={dispatchGameAction}
+                  onTone={triggerTone}
+                />
+              )}
+              {gameBundle.gameId === 'dou-niu' && (
+                <DouNiuView
                   view={gameBundle.view as never}
                   myPlayerId={profile.playerId}
                   onAction={dispatchGameAction}

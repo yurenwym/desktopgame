@@ -12,6 +12,9 @@ import {
   colorClashPlugin,
   liarsTavernPlugin,
   wordMahjongPlugin,
+  douNiuPlugin,
+  evaluateDouNiuHand,
+  compareNiuHands,
 } from '../index.js';
 import type { GamePlayer, PartyPlayer } from '../types.js';
 
@@ -26,8 +29,8 @@ const players3: GamePlayer[] = [
   { id: 'bot1', name: '人机一号', isBot: true },
 ];
 
-test('catalog covers all 7 plugins', () => {
-  assert.equal(GAME_CATALOG.length, 7);
+test('catalog covers all 8 plugins', () => {
+  assert.equal(GAME_CATALOG.length, 8);
   for (const item of GAME_CATALOG) {
     assert.ok(GAME_PLUGINS[item.id], `Missing plugin for ${item.id}`);
   }
@@ -195,4 +198,107 @@ test('word-mahjong draw, reorder, declareHu, and voting', () => {
   assert.equal(res.state.phase, 'round_over');
   assert.equal(res.state.winnerInfo?.playerId, 'p1');
   assert.equal(res.drinkPenalties?.length, 2);
+});
+
+test('dou-niu hand evaluator scores special hands, niu tiers, and tie-breakers accurately', () => {
+  const wuXiao = evaluateDouNiuHand([
+    { id: '1', suit: '♠', rank: 'A' },
+    { id: '2', suit: '♥', rank: '2' },
+    { id: '3', suit: '♣', rank: '2' },
+    { id: '4', suit: '♦', rank: '2' },
+    { id: '5', suit: '♠', rank: '3' },
+  ]);
+  assert.equal(wuXiao.tier, 'wu_xiao');
+  assert.equal(wuXiao.multiplier, 6);
+
+  const zhaDan = evaluateDouNiuHand([
+    { id: '1', suit: '♠', rank: '8' },
+    { id: '2', suit: '♥', rank: '8' },
+    { id: '3', suit: '♣', rank: '8' },
+    { id: '4', suit: '♦', rank: '8' },
+    { id: '5', suit: '♠', rank: 'K' },
+  ]);
+  assert.equal(zhaDan.tier, 'zha_dan');
+  assert.equal(zhaDan.multiplier, 5);
+
+  const wuHua = evaluateDouNiuHand([
+    { id: '1', suit: '♠', rank: 'J' },
+    { id: '2', suit: '♥', rank: 'Q' },
+    { id: '3', suit: '♣', rank: 'K' },
+    { id: '4', suit: '♦', rank: 'J' },
+    { id: '5', suit: '♠', rank: 'Q' },
+  ]);
+  assert.equal(wuHua.tier, 'wu_hua');
+  assert.equal(wuHua.multiplier, 4);
+
+  const niuNiu = evaluateDouNiuHand([
+    { id: '1', suit: '♠', rank: '10' },
+    { id: '2', suit: '♥', rank: 'J' },
+    { id: '3', suit: '♣', rank: 'Q' },
+    { id: '4', suit: '♦', rank: '4' },
+    { id: '5', suit: '♠', rank: '6' },
+  ]);
+  assert.equal(niuNiu.tier, 'niu_niu');
+  assert.equal(niuNiu.multiplier, 3);
+
+  const niu8 = evaluateDouNiuHand([
+    { id: '1', suit: '♠', rank: '3' },
+    { id: '2', suit: '♥', rank: '7' },
+    { id: '3', suit: '♣', rank: '10' },
+    { id: '4', suit: '♦', rank: 'K' },
+    { id: '5', suit: '♠', rank: '8' },
+  ]);
+  assert.equal(niu8.tier, 'niu_8');
+  assert.equal(niu8.multiplier, 2);
+
+  assert.ok(compareNiuHands(wuXiao, zhaDan) > 0);
+  assert.ok(compareNiuHands(zhaDan, wuHua) > 0);
+  assert.ok(compareNiuHands(wuHua, niuNiu) > 0);
+  assert.ok(compareNiuHands(niuNiu, niu8) > 0);
+});
+
+test('dou-niu full round flow with 4-card rob, betting, 5th-card reveal, and settlement', () => {
+  let state = douNiuPlugin.createInitialState(players3, { specialHands: true });
+  // Only 4 cards visible during rob_banker
+  const vRob = douNiuPlugin.projectForPlayer(state, 'p1');
+  assert.equal(vRob.myCards.length, 4);
+  assert.equal(vRob.revealedHands, null);
+
+  // Rob banker
+  let res = douNiuPlugin.applyAction(state, 'p1', { type: 'rob', multiplier: 2 });
+  state = res.state;
+  res = douNiuPlugin.applyAction(state, 'p2', { type: 'rob', multiplier: 1 });
+  state = res.state;
+  const botRob = douNiuPlugin.getBotAction!(state, 'bot1');
+  assert.ok(botRob);
+  res = douNiuPlugin.applyAction(state, 'bot1', botRob!);
+  state = res.state;
+  assert.equal(state.phase, 'betting');
+  assert.ok(state.bankerId);
+
+  // Non-bankers bet
+  for (const p of state.players) {
+    if (p.id === state.bankerId) continue;
+    res = douNiuPlugin.applyAction(state, p.id, { type: 'bet', multiplier: 2 });
+    assert.equal(res.error, undefined);
+    state = res.state;
+  }
+  assert.equal(state.phase, 'arrange');
+
+  // Now 5 cards visible
+  const vArr = douNiuPlugin.projectForPlayer(state, 'p1');
+  assert.equal(vArr.myCards.length, 5);
+  assert.ok(vArr.myBestEval);
+
+  // Everyone shows hand -> settles
+  for (const p of state.players) {
+    res = douNiuPlugin.applyAction(state, p.id, { type: 'showHand' });
+    assert.equal(res.error, undefined);
+    state = res.state;
+  }
+  assert.equal(state.phase, 'settle');
+  assert.equal(state.settlements.length, 3);
+  // Zero-sum chips check
+  const totalChips = Object.values(state.chips).reduce((a, b) => a + b, 0);
+  assert.equal(totalChips, 3000);
 });

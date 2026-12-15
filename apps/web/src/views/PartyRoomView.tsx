@@ -64,6 +64,7 @@ export function PartyRoomView({
   const [clashSevenZero, setClashSevenZero] = useState(false);
   const [diceOnesWild, setDiceOnesWild] = useState(true);
   const [dicePerPlayer, setDicePerPlayer] = useState(5);
+  const [douNiuSpecial, setDouNiuSpecial] = useState(true);
 
   const me = room.players.find((p) => p.id === myPlayerId);
   const isHost = Boolean(me?.isHost);
@@ -95,6 +96,8 @@ export function PartyRoomView({
       options = { stackDraw: clashStack, sevenZero: clashSevenZero };
     } else if (pickingGame.id === 'liars-dice') {
       options = { onesWild: diceOnesWild, dicePerPlayer };
+    } else if (pickingGame.id === 'dou-niu') {
+      options = { specialHands: douNiuSpecial };
     }
     onStartGame(pickingGame.id, options, autoFillBots);
     setPickingGame(null);
@@ -493,6 +496,18 @@ export function PartyRoomView({
                     />
                   </label>
                 </div>
+              )}
+
+              {pickingGame.id === 'dou-niu' && (
+                <label className="flex items-center justify-between rounded-xl card-elevated px-3.5 py-3">
+                  <span>开启特殊高倍牌型（五花牛 ×4 / 炸弹牛 ×5 / 五小牛 ×6）</span>
+                  <input
+                    type="checkbox"
+                    checked={douNiuSpecial}
+                    onChange={(e) => setDouNiuSpecial(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                </label>
               )}
             </div>
 

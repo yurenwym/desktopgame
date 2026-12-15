@@ -5,7 +5,8 @@ export type GameId =
   | 'never-have-i'
   | 'color-clash'
   | 'liars-tavern'
-  | 'word-mahjong';
+  | 'word-mahjong'
+  | 'dou-niu';
 
 export type GameCategory = 'drinking' | 'boardgame';
 export type DrinkIntensity = 'light' | 'tipsy' | 'wild';
