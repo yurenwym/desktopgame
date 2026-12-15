@@ -1,5 +1,5 @@
 import type { GameId, GamePlugin } from '../types.js';
-import { kingsCupPlugin } from './kings-cup.js';
+import { missCardPlugin } from './miss-card.js';
 import { liarsDicePlugin } from './liars-dice.js';
 import { bombRoulettePlugin } from './bomb-roulette.js';
 import { neverHaveIPlugin } from './never-have-i.js';
@@ -10,7 +10,7 @@ import { douNiuPlugin } from './dou-niu.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_PLUGINS: Record<GameId, GamePlugin<any, any, any>> = {
-  'kings-cup': kingsCupPlugin,
+  'miss-card': missCardPlugin,
   'liars-dice': liarsDicePlugin,
   'bomb-roulette': bombRoulettePlugin,
   'never-have-i': neverHaveIPlugin,
@@ -20,7 +20,7 @@ export const GAME_PLUGINS: Record<GameId, GamePlugin<any, any, any>> = {
   'dou-niu': douNiuPlugin,
 };
 
-export * from './kings-cup.js';
+export * from './miss-card.js';
 export * from './liars-dice.js';
 export * from './bomb-roulette.js';
 export * from './never-have-i.js';

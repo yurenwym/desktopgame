@@ -21,8 +21,8 @@ import { DrinkBoardModal, DrinkToastBanner } from './components/DrinkBoard';
 import { QrModal } from './components/QrModal';
 
 // Per-game lazy code splitting (keeps initial hall load super fast)
-const KingsCupView = lazy(() =>
-  import('./views/games/KingsCupView').then((m) => ({ default: m.KingsCupView })),
+const MissCardView = lazy(() =>
+  import('./views/games/MissCardView').then((m) => ({ default: m.MissCardView })),
 );
 const LiarsDiceView = lazy(() =>
   import('./views/games/LiarsDiceView').then((m) => ({ default: m.LiarsDiceView })),
@@ -280,8 +280,8 @@ export function App() {
                 </div>
               }
             >
-              {gameBundle.gameId === 'kings-cup' && (
-                <KingsCupView
+              {gameBundle.gameId === 'miss-card' && (
+                <MissCardView
                   view={gameBundle.view as never}
                   myPlayerId={profile.playerId}
                   onAction={dispatchGameAction}

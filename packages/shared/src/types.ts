@@ -1,5 +1,5 @@
 export type GameId =
-  | 'kings-cup'
+  | 'miss-card'
   | 'liars-dice'
   | 'bomb-roulette'
   | 'never-have-i'

@@ -14,7 +14,7 @@ import {
 import { GameCard } from '../components/GameCard';
 import { DrinkBoardModal, DrinkToastBanner } from '../components/DrinkBoard';
 import { RulesBar } from '../components/RulesDrawer';
-import { KingsCupView } from './games/KingsCupView';
+import { MissCardView } from './games/MissCardView';
 import { BombRouletteView } from './games/BombRouletteView';
 import { NeverHaveIView } from './games/NeverHaveIView';
 import { LocalDiceCupView } from './games/LocalDiceCupView';
@@ -144,7 +144,7 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
           {/* Tabletop Player Roster */}
           <div className="mt-4 border-t border-subtle pt-4">
             <div className="mb-2 text-xs text-muted">
-              本桌玩家名单（用于「国王杯 / 我有你没有」轮流记杯；大话骰、斗牛、炸弹轮盘无需名单直接玩）
+              本桌玩家名单（用于「小姐牌 / 我有你没有」追踪身份与记杯；大话骰、斗牛、炸弹轮盘无需名单直接玩）
             </div>
             <div className="flex flex-wrap gap-2">
               {players.map((p) => (
@@ -249,8 +249,8 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
         />
       )}
 
-      {activeGameId === 'kings-cup' && projected && (
-        <KingsCupView
+      {activeGameId === 'miss-card' && projected && (
+        <MissCardView
           view={projected as never}
           myPlayerId="local"
           isLocal

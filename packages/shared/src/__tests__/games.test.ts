@@ -5,7 +5,7 @@ import {
   GAME_PLUGINS,
   applyDrinkPenalties,
   DEFAULT_DRINK_CONFIG,
-  kingsCupPlugin,
+  missCardPlugin,
   liarsDicePlugin,
   bombRoulettePlugin,
   neverHaveIPlugin,
@@ -51,18 +51,43 @@ test('drinking middleware scales intensity and respects beverage mode', () => {
   assert.match(evs[0].label, /饮料/);
 });
 
-test('kings-cup draws 52 cards and finishes on 4th king', () => {
-  let state = kingsCupPlugin.createInitialState(players2, { intensity: 'tipsy' });
+test('miss-card tracks Miss/Crazy identities, held props, callMissDrink, and finishes on 4th king', () => {
+  let state = missCardPlugin.createInitialState(players2, { preset: 'classic' });
   let draws = 0;
+  let testedMissCall = false;
+  let testedPropUse = false;
+
   while (!state.finished && draws < 55) {
     const cur = state.players[state.turnIndex];
-    const res = kingsCupPlugin.applyAction(state, cur.id, { type: 'draw' });
+    const res = missCardPlugin.applyAction(state, cur.id, { type: 'draw' });
     assert.equal(res.error, undefined);
     state = res.state;
     draws++;
+
+    if (!testedMissCall && state.missHolder) {
+      const missRes = missCardPlugin.applyAction(state, cur.id, { type: 'callMissDrink' });
+      assert.equal(missRes.error, undefined);
+      assert.equal(missRes.drinkPenalties?.[0]?.playerId, state.missHolder.id);
+      state = missRes.state;
+      testedMissCall = true;
+    }
+
+    if (!testedPropUse && state.heldProps.length > 0) {
+      const prop = state.heldProps[0];
+      const propRes = missCardPlugin.applyAction(state, prop.ownerId, {
+        type: 'useProp',
+        propId: prop.id,
+      });
+      assert.equal(propRes.error, undefined);
+      assert.equal(propRes.state.heldProps.length, state.heldProps.length - 1);
+      state = propRes.state;
+      testedPropUse = true;
+    }
   }
   assert.equal(state.finished, true);
   assert.equal(state.kingsDrawn, 4);
+  assert.equal(testedMissCall, true);
+  assert.equal(testedPropUse, true);
 });
 
 test('liars-dice bids, challenges, changes dice count, hides other dice before reveal, and supports bots', () => {

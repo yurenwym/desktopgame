@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { GameCatalogItem, GameId } from '@desktopgame/shared';
 
-const JPG_COVERS = new Set<GameId>(['kings-cup', 'liars-dice']);
+const JPG_COVERS = new Set<GameId>(['liars-dice']);
 
 export function getGameCoverUrl(id: GameId): string {
   return `/covers/${id}.${JPG_COVERS.has(id) ? 'jpg' : 'svg'}`;
@@ -19,7 +19,7 @@ export function getGameCoverUrl(id: GameId): string {
 
 export function GameGlyph({ id, className = 'h-5 w-5' }: { id: GameId; className?: string }) {
   switch (id) {
-    case 'kings-cup':
+    case 'miss-card':
       return <Crown className={className} />;
     case 'liars-dice':
       return <Dices className={className} />;
