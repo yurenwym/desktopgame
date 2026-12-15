@@ -10,6 +10,7 @@ export interface DiceBid {
 
 export interface LiarsDiceState {
   players: GamePlayer[];
+  dicePerPlayer: number; // 1..8
   diceByPlayer: Record<string, number[]>;
   turnIndex: number;
   round: number;
@@ -44,7 +45,14 @@ export type LiarsDiceAction =
   | { type: 'bid'; count: number; face: number }
   | { type: 'challenge' }
   | { type: 'nextRound' }
-  | { type: 'toggleOnesWild' };
+  | { type: 'toggleOnesWild' }
+  | { type: 'setDiceCount'; count: number };
+
+function clampDiceCount(raw: unknown): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return 5;
+  return Math.max(1, Math.min(8, n));
+}
 
 function rollHand(count = 5): number[] {
   return Array.from({ length: count }, () => randomInt(1, 6)).sort((a, b) => a - b);
@@ -54,8 +62,9 @@ function isValidRaise(prev: DiceBid | null, count: number, face: number, totalDi
   if (!Number.isInteger(count) || !Number.isInteger(face)) return '点数和数量必须为整数';
   if (face < 1 || face > 6) return '点数必须在 1 到 6 之间';
   if (count < 1 || count > totalDice) return `数量必须在 1 到 ${totalDice} 之间`;
+  const minStart = totalDice >= 4 ? 2 : 1;
   if (!prev) {
-    if (count < 2) return '首次叫点至少从 2 个开始';
+    if (count < minStart) return `首次叫点至少从 ${minStart} 个开始`;
     return null;
   }
   if (count > prev.count) return null;
@@ -75,14 +84,16 @@ export const liarsDicePlugin: GamePlugin<LiarsDiceState, LiarsDiceView, LiarsDic
             { id: 'bot_dice', name: '酒馆人机', isBot: true },
           ];
     const onesWild = options?.onesWild !== false;
+    const dicePerPlayer = clampDiceCount(options?.dicePerPlayer ?? 5);
     const diceByPlayer: Record<string, number[]> = {};
     const lossesByPlayer: Record<string, number> = {};
     for (const p of safePlayers) {
-      diceByPlayer[p.id] = rollHand(5);
+      diceByPlayer[p.id] = rollHand(dicePerPlayer);
       lossesByPlayer[p.id] = 0;
     }
     return {
       players: safePlayers,
+      dicePerPlayer,
       diceByPlayer,
       turnIndex: 0,
       round: 1,
@@ -93,13 +104,32 @@ export const liarsDicePlugin: GamePlugin<LiarsDiceState, LiarsDiceView, LiarsDic
       phase: 'bidding',
       revealResult: null,
       lossesByPlayer,
-      lastMessage: `第 1 轮已摇好骰盅，由 ${safePlayers[0].name} 先叫点`,
+      lastMessage: `第 1 轮已摇好骰盅（每人 ${dicePerPlayer} 颗），由 ${safePlayers[0].name} 先叫点`,
     };
   },
 
   applyAction(state, playerId, action): GameActionResult<LiarsDiceState> {
     const next = structuredClone(state);
     const totalDice = Object.values(next.diceByPlayer).reduce((sum, d) => sum + d.length, 0);
+
+    if (action.type === 'setDiceCount') {
+      if (next.phase === 'bidding' && next.currentBid) {
+        return { state, error: '本轮叫点已开始，开盅后或新轮前可修改骰子数量' };
+      }
+      const count = clampDiceCount(action.count);
+      next.dicePerPlayer = count;
+      for (const p of next.players) {
+        next.diceByPlayer[p.id] = rollHand(count);
+      }
+      next.onesBroken = false;
+      next.currentBid = null;
+      next.bidHistory = [];
+      next.phase = 'bidding';
+      next.revealResult = null;
+      next.round += 1;
+      next.lastMessage = `已调整为每人 ${count} 颗骰子并重新摇盅！`;
+      return { state: next };
+    }
 
     if (action.type === 'toggleOnesWild') {
       if (next.currentBid) return { state, error: '本轮叫点已开始，下一轮前可切换' };
@@ -114,7 +144,7 @@ export const liarsDicePlugin: GamePlugin<LiarsDiceState, LiarsDiceView, LiarsDic
         ? next.players.findIndex((p) => p.id === next.revealResult!.loserId)
         : 0;
       for (const p of next.players) {
-        next.diceByPlayer[p.id] = rollHand(5);
+        next.diceByPlayer[p.id] = rollHand(next.dicePerPlayer);
       }
       next.round += 1;
       next.turnIndex = loserIdx >= 0 ? loserIdx : 0;
@@ -123,7 +153,7 @@ export const liarsDicePlugin: GamePlugin<LiarsDiceState, LiarsDiceView, LiarsDic
       next.bidHistory = [];
       next.phase = 'bidding';
       next.revealResult = null;
-      next.lastMessage = `第 ${next.round} 轮重新摇盅！由上轮落败的 ${next.players[next.turnIndex].name} 先叫点`;
+      next.lastMessage = `第 ${next.round} 轮重新摇盅（每人 ${next.dicePerPlayer} 颗）！由上轮落败的 ${next.players[next.turnIndex].name} 先叫点`;
       return { state: next };
     }
 
@@ -253,7 +283,8 @@ export const liarsDicePlugin: GamePlugin<LiarsDiceState, LiarsDiceView, LiarsDic
           bestFace = f;
         }
       }
-      const startCount = Math.max(2, Math.min(totalDice, bestCount + Math.floor(otherDice * 0.25)));
+      const minStart = totalDice >= 4 ? 2 : 1;
+      const startCount = Math.max(minStart, Math.min(totalDice, bestCount + Math.floor(otherDice * 0.25)));
       return { type: 'bid', count: startCount, face: bestFace };
     }
 

@@ -22,7 +22,7 @@ import { LocalDiceCupView } from './games/LocalDiceCupView';
 interface LocalModeViewProps {
   initialGameId: GameId | null;
   onExit: () => void;
-  onTone: (type: 'tap' | 'card' | 'clink' | 'boom' | 'win') => void;
+  onTone: (type: 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice') => void;
 }
 
 const OFFLINE_GAMES = GAME_CATALOG.filter((g) => g.supportsOffline);

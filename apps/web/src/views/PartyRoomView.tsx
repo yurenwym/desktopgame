@@ -63,6 +63,7 @@ export function PartyRoomView({
   const [clashStack, setClashStack] = useState(true);
   const [clashSevenZero, setClashSevenZero] = useState(false);
   const [diceOnesWild, setDiceOnesWild] = useState(true);
+  const [dicePerPlayer, setDicePerPlayer] = useState(5);
 
   const me = room.players.find((p) => p.id === myPlayerId);
   const isHost = Boolean(me?.isHost);
@@ -93,7 +94,7 @@ export function PartyRoomView({
     } else if (pickingGame.id === 'color-clash') {
       options = { stackDraw: clashStack, sevenZero: clashSevenZero };
     } else if (pickingGame.id === 'liars-dice') {
-      options = { onesWild: diceOnesWild };
+      options = { onesWild: diceOnesWild, dicePerPlayer };
     }
     onStartGame(pickingGame.id, options, autoFillBots);
     setPickingGame(null);
@@ -462,15 +463,36 @@ export function PartyRoomView({
               )}
 
               {pickingGame.id === 'liars-dice' && (
-                <label className="flex items-center justify-between rounded-xl card-elevated px-3.5 py-3">
-                  <span>1 点万能（叫 1 点后自动破斋）</span>
-                  <input
-                    type="checkbox"
-                    checked={diceOnesWild}
-                    onChange={(e) => setDiceOnesWild(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                </label>
+                <div className="space-y-2.5">
+                  <div className="rounded-xl card-elevated p-3.5">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="font-medium">每人骰子数量</span>
+                      <span className="font-mono text-[var(--accent)]">{dicePerPlayer} 颗</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[3, 4, 5, 6].map((cnt) => (
+                        <button
+                          key={cnt}
+                          onClick={() => setDicePerPlayer(cnt)}
+                          className={`rounded-lg py-1.5 font-medium ${
+                            dicePerPlayer === cnt ? 'btn-primary' : 'btn-ghost'
+                          }`}
+                        >
+                          {cnt} 颗
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="flex items-center justify-between rounded-xl card-elevated px-3.5 py-3">
+                    <span>1 点万能（叫 1 点后自动破斋）</span>
+                    <input
+                      type="checkbox"
+                      checked={diceOnesWild}
+                      onChange={(e) => setDiceOnesWild(e.target.checked)}
+                      className="accent-[var(--accent)]"
+                    />
+                  </label>
+                </div>
               )}
             </div>
 

@@ -69,7 +69,7 @@ export function App() {
   }, []);
 
   const triggerTone = useCallback(
-    (type: 'tap' | 'card' | 'clink' | 'boom' | 'win') => {
+    (type: 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice') => {
       playTone(type, profile.soundEnabled, profile.hapticsEnabled);
     },
     [profile.hapticsEnabled, profile.soundEnabled],

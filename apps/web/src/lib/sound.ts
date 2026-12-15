@@ -13,13 +13,14 @@ function getCtx(): AudioContext | null {
 }
 
 export function playTone(
-  type: 'tap' | 'card' | 'clink' | 'boom' | 'win',
+  type: 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice',
   soundEnabled = true,
   hapticsEnabled = true,
 ): void {
   if (hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     if (type === 'boom') navigator.vibrate([60, 40, 120]);
     else if (type === 'win') navigator.vibrate([30, 30, 60]);
+    else if (type === 'dice') navigator.vibrate([18, 35, 22, 35, 16, 40, 12]);
     else navigator.vibrate(12);
   }
   if (!soundEnabled) return;
@@ -27,6 +28,28 @@ export function playTone(
   if (!ctx) return;
 
   const now = ctx.currentTime;
+
+  if (type === 'dice') {
+    // Realistic multi-click acrylic dice rattle sound inside a cup
+    const clicks = [0, 0.065, 0.135, 0.21, 0.29, 0.38, 0.49];
+    clicks.forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const baseFreq = 680 + (idx % 3) * 190 + Math.random() * 140;
+      osc.frequency.setValueAtTime(baseFreq, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(220, now + offset + 0.032);
+      const vol = Math.max(0.025, 0.075 - idx * 0.007);
+      gain.gain.setValueAtTime(vol, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.038);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.042);
+    });
+    return;
+  }
+
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.connect(gain);

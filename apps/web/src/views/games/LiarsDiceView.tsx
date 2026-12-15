@@ -1,69 +1,41 @@
-import { useEffect, useState } from 'react';
-import { Eye, EyeOff, RotateCcw, ShieldAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Dices, Eye, EyeOff, Minus, Plus, RotateCcw, ShieldAlert } from 'lucide-react';
 import type { LiarsDiceView } from '@desktopgame/shared';
+import { RealisticDie } from '../../components/RealisticDie';
+
+type ToneType = 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice';
 
 interface LiarsDiceViewProps {
   view: LiarsDiceView;
   myPlayerId: string;
   onAction: (action: Record<string, unknown>) => void;
-  onTone: (type: 'tap' | 'card' | 'clink' | 'boom' | 'win') => void;
-}
-
-export function DieFace({
-  value,
-  highlight,
-  size = 'md',
-}: {
-  value: number;
-  highlight?: boolean;
-  size?: 'sm' | 'md';
-}) {
-  const pips: Record<number, number[]> = {
-    1: [4],
-    2: [0, 8],
-    3: [0, 4, 8],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8],
-  };
-  const active = pips[value] || [];
-  const box = size === 'sm' ? 'h-8 w-8 p-1.5 gap-0.5' : 'h-12 w-12 p-2 gap-1';
-
-  return (
-    <div
-      className={`grid grid-cols-3 grid-rows-3 rounded-xl border transition ${box} ${
-        highlight
-          ? 'border-[var(--accent)] bg-[var(--accent)]/15'
-          : 'border-[var(--border-strong)] bg-[#f7f4ee]'
-      }`}
-    >
-      {Array.from({ length: 9 }).map((_, i) => (
-        <span
-          key={i}
-          className={`m-auto rounded-full ${size === 'sm' ? 'h-1.5 w-1.5' : 'h-2 w-2'} ${
-            active.includes(i)
-              ? value === 1 || value === 4
-                ? 'bg-[#b9413b]'
-                : 'bg-[#1a1815]'
-              : 'bg-transparent'
-          }`}
-        />
-      ))}
-    </div>
-  );
+  onTone: (type: ToneType) => void;
 }
 
 export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceViewProps) {
   const [hidden, setHidden] = useState(false);
   const [bidCount, setBidCount] = useState(2);
   const [bidFace, setBidFace] = useState(3);
+  const [rollNonce, setRollNonce] = useState(1);
+  const prevRoundRef = useRef(view.round);
 
   const currentPlayer = view.players[view.turnIndex];
   const isMyTurn = view.phase === 'bidding' && currentPlayer?.id === myPlayerId;
+  const canAdjustDiceCount = view.phase === 'reveal' || !view.currentBid;
+  const minStartBid = view.totalDice >= 4 ? 2 : 1;
+
+  // Automatically trigger 3D tumble roll animation & rattle SFX when a new round deals
+  useEffect(() => {
+    if (view.round !== prevRoundRef.current) {
+      prevRoundRef.current = view.round;
+      setRollNonce((n) => n + 1);
+      onTone('dice');
+    }
+  }, [onTone, view.round]);
 
   useEffect(() => {
     if (!view.currentBid) {
-      setBidCount(Math.max(2, Math.floor(view.totalDice / 4)));
+      setBidCount(Math.max(minStartBid, Math.min(view.totalDice, Math.floor(view.totalDice / 4) || minStartBid)));
       setBidFace(4);
     } else if (view.currentBid.face < 6) {
       setBidCount(view.currentBid.count);
@@ -72,10 +44,10 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
       setBidCount(Math.min(view.totalDice, view.currentBid.count + 1));
       setBidFace(2);
     }
-  }, [view.currentBid, view.totalDice]);
+  }, [minStartBid, view.currentBid, view.totalDice]);
 
   const isBidValid = (() => {
-    if (!view.currentBid) return bidCount >= 2 && bidCount <= view.totalDice;
+    if (!view.currentBid) return bidCount >= minStartBid && bidCount <= view.totalDice;
     if (bidCount > view.currentBid.count) return bidCount <= view.totalDice;
     return bidCount === view.currentBid.count && bidFace > view.currentBid.face;
   })();
@@ -84,22 +56,49 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
 
   return (
     <div className="space-y-4">
-      {/* Top Info Bar */}
-      <div className="card-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs">
+      {/* Top Info & Dice Count Config Bar */}
+      <div className="card-surface flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-3 text-xs">
         <div className="flex items-center gap-3">
           <span>第 {view.round} 轮</span>
           <span className="text-muted">全场共 {view.totalDice} 颗骰子</span>
         </div>
-        <div className="flex items-center gap-2">
-          <span
-            className={`rounded-lg px-2 py-0.5 text-[11px] ${
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Adjustable Dice Per Player (when not mid-bidding) */}
+          <div className="flex items-center gap-1 rounded-xl bg-[var(--surface-2)] px-1.5 py-1 text-[11px]">
+            <span className="px-1 text-muted">每人</span>
+            <button
+              disabled={!canAdjustDiceCount || view.dicePerPlayer <= 1}
+              onClick={() => onAction({ type: 'setDiceCount', count: view.dicePerPlayer - 1 })}
+              className="flex h-6 w-6 items-center justify-center rounded-md hover:bg-[var(--surface)] disabled:opacity-35"
+              title={canAdjustDiceCount ? '减少每人骰子数' : '开盅后可调整骰子数量'}
+            >
+              <Minus className="h-3 w-3" />
+            </button>
+            <span className="w-7 text-center font-mono font-semibold text-[var(--accent)]">
+              {view.dicePerPlayer}颗
+            </span>
+            <button
+              disabled={!canAdjustDiceCount || view.dicePerPlayer >= 8}
+              onClick={() => onAction({ type: 'setDiceCount', count: view.dicePerPlayer + 1 })}
+              className="flex h-6 w-6 items-center justify-center rounded-md hover:bg-[var(--surface)] disabled:opacity-35"
+              title={canAdjustDiceCount ? '增加每人骰子数' : '开盅后可调整骰子数量'}
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </div>
+
+          <button
+            disabled={Boolean(view.currentBid)}
+            onClick={() => onAction({ type: 'toggleOnesWild' })}
+            className={`rounded-lg px-2.5 py-1 text-[11px] transition ${
               wildActive
                 ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
                 : 'bg-[var(--surface-2)] text-muted'
-            }`}
+            } disabled:cursor-default`}
           >
             {wildActive ? '1 点万能生效中' : view.onesWild ? '已叫 1 点 · 破斋' : '纯斋局'}
-          </span>
+          </button>
         </div>
       </div>
 
@@ -112,9 +111,7 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
             <div
               key={p.id}
               className={`rounded-xl px-3 py-2.5 text-xs transition ${
-                active
-                  ? 'border border-[var(--accent)] bg-[var(--accent)]/10'
-                  : 'card-surface'
+                active ? 'border border-[var(--accent)] bg-[var(--accent)]/10' : 'card-surface'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -138,7 +135,7 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
         {view.phase === 'bidding' ? (
           <div className="my-5">
             {view.currentBid ? (
-              <div className="inline-flex items-center gap-4 rounded-2xl card-elevated px-6 py-4">
+              <div className="inline-flex items-center gap-5 rounded-2xl card-elevated px-6 py-4">
                 <div className="text-left">
                   <div className="text-[11px] text-muted">
                     {view.currentBid.playerName} 当前叫点
@@ -147,7 +144,7 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
                     {view.currentBid.count} 个
                   </div>
                 </div>
-                <DieFace value={view.currentBid.face} />
+                <RealisticDie value={view.currentBid.face} size="md" />
               </div>
             ) : (
               <div className="py-4 text-sm text-muted">
@@ -178,12 +175,12 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
                     return (
                       <div key={p.id} className="rounded-xl card-elevated p-3">
                         <div className="mb-2 text-xs font-medium">{p.name}</div>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-2">
                           {dice.map((d, i) => {
                             const match =
                               d === view.revealResult!.bid.face ||
                               (view.revealResult!.onesCountedAsWild && d === 1);
-                            return <DieFace key={i} value={d} highlight={match} size="sm" />;
+                            return <RealisticDie key={i} value={d} highlight={match} size="sm" />;
                           })}
                         </div>
                       </div>
@@ -194,7 +191,7 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
 
               <button
                 onClick={() => {
-                  onTone('tap');
+                  onTone('dice');
                   onAction({ type: 'nextRound' });
                 }}
                 className="btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm"
@@ -207,40 +204,67 @@ export function LiarsDiceView({ view, myPlayerId, onAction, onTone }: LiarsDiceV
         )}
       </div>
 
-      {/* My Dice Cup */}
+      {/* My 3D Dice Cup */}
       <div className="card-surface rounded-2xl p-4">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-medium">我的骰盅（仅自己可见）</span>
-          <button
-            onClick={() => setHidden((h) => !h)}
-            className="btn-ghost flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px]"
-          >
-            {hidden ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-            <span>{hidden ? '偷看骰子' : '盖上防窥'}</span>
-          </button>
+          <span className="text-xs font-medium">
+            我的骰盅（{view.myDice.length} 颗 · 仅自己可见）
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                setHidden(false);
+                setRollNonce((n) => n + 1);
+                onTone('dice');
+              }}
+              className="btn-ghost flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px]"
+              title="重播摇骰动画（点数不变）"
+            >
+              <Dices className="h-3 w-3 text-[var(--accent)]" />
+              <span>晃一晃</span>
+            </button>
+            <button
+              onClick={() => setHidden((h) => !h)}
+              className="btn-ghost flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px]"
+            >
+              {hidden ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+              <span>{hidden ? '偷看骰子' : '盖上防窥'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2.5 py-2">
+        <div className="flex min-h-24 flex-wrap items-center justify-center gap-3.5 rounded-2xl bg-[radial-gradient(circle_at_center,_rgba(212,163,106,0.06)_0%,_rgba(18,16,14,0.45)_80%)] px-4 py-4">
           {hidden ? (
-            <div className="rounded-xl bg-[var(--surface-2)] px-6 py-4 text-xs text-muted">
-              骰盅已扣盖，点击右上角查看点数
+            <div className="flex flex-col items-center py-2 text-xs text-muted">
+              <Dices className="mb-1.5 h-6 w-6 text-[var(--accent)]/80" />
+              <span>骰盅已扣盖，点击右上角查看点数</span>
             </div>
           ) : (
-            view.myDice.map((d, idx) => <DieFace key={idx} value={d} />)
+            view.myDice.map((d, idx) => (
+              <RealisticDie
+                key={`${view.myDice.length}_${idx}`}
+                value={d}
+                rollNonce={rollNonce}
+                index={idx}
+                size="md"
+              />
+            ))
           )}
         </div>
       </div>
 
       {/* Bidding Controls */}
       {isMyTurn && (
-        <div className="card-surface animate-pop rounded-2xl p-4 space-y-4">
-          <div className="text-xs font-medium text-[var(--accent)]">轮到你操作：提高叫点或开盅抓谎</div>
+        <div className="card-surface animate-pop space-y-4 rounded-2xl p-4">
+          <div className="text-xs font-medium text-[var(--accent)]">
+            轮到你操作：提高叫点或开盅抓谎
+          </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted">数量</span>
               <button
-                onClick={() => setBidCount((c) => Math.max(2, c - 1))}
+                onClick={() => setBidCount((c) => Math.max(minStartBid, c - 1))}
                 className="btn-ghost h-9 w-9 rounded-xl text-base"
               >
                 −

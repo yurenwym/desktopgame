@@ -62,13 +62,22 @@ test('kings-cup draws 52 cards and finishes on 4th king', () => {
   assert.equal(state.kingsDrawn, 4);
 });
 
-test('liars-dice bids, challenges, hides other dice before reveal, and supports bots', () => {
-  let state = liarsDicePlugin.createInitialState(players3, { onesWild: true });
-  const view1 = liarsDicePlugin.projectForPlayer(state, 'p1');
-  assert.equal(view1.myDice.length, 5);
+test('liars-dice bids, challenges, changes dice count, hides other dice before reveal, and supports bots', () => {
+  let state = liarsDicePlugin.createInitialState(players3, { onesWild: true, dicePerPlayer: 6 });
+  let view1 = liarsDicePlugin.projectForPlayer(state, 'p1');
+  assert.equal(view1.myDice.length, 6);
+  assert.equal(view1.dicePerPlayer, 6);
   assert.equal(view1.revealedDice, null);
 
-  let res = liarsDicePlugin.applyAction(state, 'p1', { type: 'bid', count: 3, face: 4 });
+  // Change dice count before first bid
+  let res = liarsDicePlugin.applyAction(state, 'p1', { type: 'setDiceCount', count: 3 });
+  assert.equal(res.error, undefined);
+  state = res.state;
+  view1 = liarsDicePlugin.projectForPlayer(state, 'p1');
+  assert.equal(view1.myDice.length, 3);
+  assert.equal(view1.totalDice, 9);
+
+  res = liarsDicePlugin.applyAction(state, 'p1', { type: 'bid', count: 3, face: 4 });
   assert.equal(res.error, undefined);
   state = res.state;
 
