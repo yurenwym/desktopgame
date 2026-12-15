@@ -18,7 +18,7 @@ import { KingsCupView } from './games/KingsCupView';
 import { BombRouletteView } from './games/BombRouletteView';
 import { NeverHaveIView } from './games/NeverHaveIView';
 import { LocalDiceCupView } from './games/LocalDiceCupView';
-import { DouNiuView } from './games/DouNiuView';
+import { LocalDouNiuView } from './games/LocalDouNiuView';
 
 interface LocalModeViewProps {
   initialGameId: GameId | null;
@@ -43,7 +43,7 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
 
   const [activeGameId, setActiveGameId] = useState<GameId | null>(initialGameId);
   const [localState, setLocalState] = useState<unknown>(() => {
-    if (!initialGameId || initialGameId === 'liars-dice') return null;
+    if (!initialGameId || initialGameId === 'liars-dice' || initialGameId === 'dou-niu') return null;
     const plugin = GAME_PLUGINS[initialGameId];
     return plugin ? plugin.createInitialState(players, { intensity: drinkConfig.intensity }) : null;
   });
@@ -51,7 +51,7 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
   const startLocalGame = (id: GameId) => {
     setActiveGameId(id);
     setShowRules(false);
-    if (id === 'liars-dice') {
+    if (id === 'liars-dice' || id === 'dou-niu') {
       setLocalState(null);
       return;
     }
@@ -183,7 +183,13 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
               key={g.id}
               game={g}
               onSelect={(selected) => startLocalGame(selected.id)}
-              statusTag={g.id === 'liars-dice' ? '3D 摇骰桌' : '单机即玩'}
+              statusTag={
+                g.id === 'liars-dice'
+                  ? '3D 摇骰桌'
+                  : g.id === 'dou-niu'
+                    ? '随身五张牌'
+                    : '单机即玩'
+              }
             />
           ))}
         </div>
@@ -193,7 +199,7 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
 
   const meta = GAME_MAP[activeGameId];
   const projected =
-    activeGameId !== 'liars-dice' && localState
+    activeGameId !== 'liars-dice' && activeGameId !== 'dou-niu' && localState
       ? GAME_PLUGINS[activeGameId].projectForPlayer(localState, players[0]?.id || 'local')
       : null;
 
@@ -270,15 +276,7 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
 
       {activeGameId === 'liars-dice' && <LocalDiceCupView onTone={onTone} />}
 
-      {activeGameId === 'dou-niu' && projected && (
-        <DouNiuView
-          view={projected as never}
-          myPlayerId={players[0]?.id || 'local'}
-          isLocal
-          onAction={(a) => dispatchLocalAction(a)}
-          onTone={onTone}
-        />
-      )}
+      {activeGameId === 'dou-niu' && <LocalDouNiuView onTone={onTone} />}
 
       {showDrinkBoard && (
         <DrinkBoardModal
