@@ -11,13 +11,14 @@ import {
   type GameId,
   type PartyPlayer,
 } from '@desktopgame/shared';
-import { GameGlyph } from '../components/GameCard';
+import { GameCard } from '../components/GameCard';
 import { DrinkBoardModal, DrinkToastBanner } from '../components/DrinkBoard';
 import { RulesBar } from '../components/RulesDrawer';
 import { KingsCupView } from './games/KingsCupView';
 import { BombRouletteView } from './games/BombRouletteView';
 import { NeverHaveIView } from './games/NeverHaveIView';
 import { LocalDiceCupView } from './games/LocalDiceCupView';
+import { DouNiuView } from './games/DouNiuView';
 
 interface LocalModeViewProps {
   initialGameId: GameId | null;
@@ -176,25 +177,14 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {OFFLINE_GAMES.map((g) => (
-            <button
+            <GameCard
               key={g.id}
-              onClick={() => startLocalGame(g.id)}
-              className="card-surface flex items-start gap-3.5 rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/50"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--accent)]">
-                <GameGlyph id={g.id} />
-              </div>
-              <div>
-                <div className="text-sm font-semibold">{g.name}</div>
-                <div className="mt-0.5 text-xs text-muted">
-                  {g.id === 'liars-dice'
-                    ? '线下随身骰盅模式：每人用自己手机摇骰、按住偷看底骰'
-                    : g.summary}
-                </div>
-              </div>
-            </button>
+              game={g}
+              onSelect={(selected) => startLocalGame(selected.id)}
+              statusTag={g.id === 'liars-dice' ? '3D 摇骰桌' : '单机即玩'}
+            />
           ))}
         </div>
       </div>
@@ -279,6 +269,16 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
       )}
 
       {activeGameId === 'liars-dice' && <LocalDiceCupView onTone={onTone} />}
+
+      {activeGameId === 'dou-niu' && projected && (
+        <DouNiuView
+          view={projected as never}
+          myPlayerId={players[0]?.id || 'local'}
+          isLocal
+          onAction={(a) => dispatchLocalAction(a)}
+          onTone={onTone}
+        />
+      )}
 
       {showDrinkBoard && (
         <DrinkBoardModal

@@ -1,8 +1,9 @@
 import type { GameActionResult, GamePlayer, GamePlugin } from '../types.js';
-import { pickRandom, shuffle } from '../rng.js';
+import { shuffle } from '../rng.js';
 
 export type DouNiuSuit = '♠' | '♥' | '♣' | '♦';
 export type DouNiuRank = 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K';
+export type DouNiuMode = 'all_compare' | 'rotating_banker';
 
 export interface DouNiuCard {
   id: string;
@@ -31,51 +32,48 @@ export interface EvaluatedNiuHand {
   tierWeight: number; // 0..13
   label: string;
   multiplier: number;
-  baseThreeIds: string[]; // 3 cards summing to multiple of 10 (if applicable)
-  pointTwoIds: string[];  // remaining 2 cards
-  highCardWeight: number; // for tie-breaking
+  baseThreeIds: string[];
+  pointTwoIds: string[];
+  highCardWeight: number;
 }
 
-export interface DouNiuSettlement {
+export interface DouNiuRankingEntry {
   playerId: string;
   playerName: string;
+  rank: number; // 1 = strongest
   isBanker: boolean;
-  bet: number;
   hand: EvaluatedNiuHand;
-  delta: number; // chip change this round
-  totalChips: number;
+  drinkSips: number; // 0 if safe, >0 if drinks this round
+  verdict: string;
 }
 
 export interface DouNiuState {
   players: GamePlayer[];
   hands: Record<string, DouNiuCard[]>;
-  chips: Record<string, number>;
   round: number;
-  baseStake: number;
-  specialHands: boolean; // 五花/炸弹/五小牛
-  phase: 'rob_banker' | 'betting' | 'arrange' | 'settle';
-  robBids: Record<string, number>; // 0 = 不抢, 1/2/3 = 抢庄倍数
-  bankerId: string | null;
-  bankerMultiplier: number;
-  bets: Record<string, number>; // non-banker bet multiplier (1/2/3/5)
-  shownHands: Record<string, EvaluatedNiuHand>; // players who finished arranging/revealing
-  settlements: DouNiuSettlement[];
+  mode: DouNiuMode;
+  specialHands: boolean;
+  bankerId: string | null; // non-null in rotating_banker mode
+  phase: 'arrange' | 'settle';
+  shownHands: Record<string, EvaluatedNiuHand>;
+  rankings: DouNiuRankingEntry[];
+  winCounts: Record<string, number>;
   lastMessage: string;
 }
 
 export interface DouNiuView extends Omit<DouNiuState, 'hands'> {
-  myCards: DouNiuCard[]; // 4 cards visible in rob_banker/betting; 5 cards in arrange/settle
-  revealedHands: Record<string, DouNiuCard[]> | null; // all 5 cards visible on settle
+  myCards: DouNiuCard[];
+  revealedHands: Record<string, DouNiuCard[]> | null; // revealed per shown player in settle (or local flip)
   handCounts: Record<string, number>;
-  myBestEval: EvaluatedNiuHand | null; // hint available once 5th card is revealed
+  myBestEval: EvaluatedNiuHand | null;
 }
 
 export type DouNiuAction =
-  | { type: 'rob'; multiplier: 0 | 1 | 2 | 3 }
-  | { type: 'bet'; multiplier: 1 | 2 | 3 | 5 }
-  | { type: 'showHand'; selectedThreeIds?: string[] }
-  | { type: 'nextRound' }
-  | { type: 'restart' };
+  | { type: 'showHand'; selectedThreeIds?: string[]; targetPlayerId?: string }
+  | { type: 'revealAll' }
+  | { type: 'setMode'; mode: DouNiuMode }
+  | { type: 'toggleSpecialHands' }
+  | { type: 'nextRound' };
 
 const SUITS: DouNiuSuit[] = ['♠', '♥', '♣', '♦'];
 const RANKS: DouNiuRank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -138,7 +136,6 @@ export function evaluateDouNiuHand(
   const highWeight = highestCardWeight(cards);
 
   if (specialHands && cards.length === 5) {
-    // 1. 五小牛: all ranks <= 4 and total points <= 10
     const pts = cards.map((c) => cardNiuPoint(c.rank));
     const sumAll = pts.reduce((a, b) => a + b, 0);
     if (cards.every((c) => RANK_POWER[c.rank] <= 4) && sumAll <= 10) {
@@ -153,7 +150,6 @@ export function evaluateDouNiuHand(
       };
     }
 
-    // 2. 炸弹牛: four of a kind
     const rankCounts = new Map<DouNiuRank, DouNiuCard[]>();
     for (const c of cards) {
       const list = rankCounts.get(c.rank) || [];
@@ -175,7 +171,6 @@ export function evaluateDouNiuHand(
       }
     }
 
-    // 3. 五花牛: all J/Q/K
     if (cards.every((c) => c.rank === 'J' || c.rank === 'Q' || c.rank === 'K')) {
       return {
         tier: 'wu_hua',
@@ -189,7 +184,6 @@ export function evaluateDouNiuHand(
     }
   }
 
-  // If player manually selected 3 cards that sum to a multiple of 10, honor their choice if valid
   if (manualThreeIds && manualThreeIds.length === 3) {
     const threeSet = new Set(manualThreeIds);
     const three = cards.filter((c) => threeSet.has(c.id));
@@ -212,7 +206,6 @@ export function evaluateDouNiuHand(
     }
   }
 
-  // Search all C(5,3) = 10 combinations for best Niu
   let best: EvaluatedNiuHand | null = null;
   for (let i = 0; i < cards.length; i++) {
     for (let j = i + 1; j < cards.length; j++) {
@@ -259,6 +252,12 @@ export function compareNiuHands(a: EvaluatedNiuHand, b: EvaluatedNiuHand): numbe
   return a.highCardWeight - b.highCardWeight;
 }
 
+function sipsForTier(hand: EvaluatedNiuHand): number {
+  if (hand.tierWeight >= 10) return 3; // 牛牛 / 五花 / 炸弹 / 五小牛 -> 半杯(3口)
+  if (hand.tierWeight >= 7) return 2;  // 牛七 ~ 牛九 -> 2口
+  return 1;                            // 没牛 ~ 牛六 -> 1口
+}
+
 function createDeck(): DouNiuCard[] {
   const deck: DouNiuCard[] = [];
   for (const suit of SUITS) {
@@ -271,113 +270,148 @@ function createDeck(): DouNiuCard[] {
 
 function dealNewRound(
   players: GamePlayer[],
-  chips: Record<string, number>,
   round: number,
+  mode: DouNiuMode,
   specialHands: boolean,
+  winCounts: Record<string, number>,
 ): DouNiuState {
   const safePlayers =
     players.length >= 2
       ? players
       : [
           ...(players.length ? players : [{ id: 'p1', name: '玩家1', isBot: false }]),
-          { id: 'bot_niu', name: '牌桌人机', isBot: true },
+          { id: 'bot_niu', name: '酒桌人机', isBot: true },
         ];
   const deck = createDeck();
   const hands: Record<string, DouNiuCard[]> = {};
   for (const p of safePlayers) {
     hands[p.id] = deck.splice(0, 5);
-    if (chips[p.id] === undefined) chips[p.id] = 1000;
+    if (winCounts[p.id] === undefined) winCounts[p.id] = 0;
   }
+
+  const bankerId =
+    mode === 'rotating_banker' ? safePlayers[(round - 1) % safePlayers.length].id : null;
+  const bankerName = bankerId ? safePlayers.find((p) => p.id === bankerId)?.name : null;
 
   return {
     players: safePlayers,
     hands,
-    chips,
     round,
-    baseStake: 10,
+    mode,
     specialHands,
-    phase: 'rob_banker',
-    robBids: {},
-    bankerId: null,
-    bankerMultiplier: 1,
-    bets: {},
+    bankerId,
+    phase: 'arrange',
     shownHands: {},
-    settlements: [],
-    lastMessage: `第 ${round} 局已发前 4 张明牌，请决定是否抢庄！`,
+    rankings: [],
+    winCounts,
+    lastMessage:
+      mode === 'rotating_banker'
+        ? `第 ${round} 局（${bankerName} 轮庄）：5 张牌已发好，拼牛亮牌比大小！`
+        : `第 ${round} 局（通比垫底喝）：5 张牌已发好，拼牛亮牌见分晓！`,
   };
 }
 
 function settleRound(state: DouNiuState): GameActionResult<DouNiuState> {
-  const bankerId = state.bankerId || state.players[0].id;
-  const bankerEval =
-    state.shownHands[bankerId] || evaluateDouNiuHand(state.hands[bankerId], state.specialHands);
+  const evaluatedList = state.players.map((p) => ({
+    player: p,
+    hand: state.shownHands[p.id] || evaluateDouNiuHand(state.hands[p.id], state.specialHands),
+  }));
 
-  let bankerDelta = 0;
-  const settlements: DouNiuSettlement[] = [];
+  evaluatedList.sort((a, b) => compareNiuHands(b.hand, a.hand));
+
+  const winner = evaluatedList[0];
+  const loser = evaluatedList[evaluatedList.length - 1];
+  state.winCounts[winner.player.id] = (state.winCounts[winner.player.id] || 0) + 1;
+
   const drinkPenalties: Array<{ playerId: string; sips: number; reason: string }> = [];
+  const rankings: DouNiuRankingEntry[] = [];
 
-  for (const p of state.players) {
-    if (p.id === bankerId) continue;
-    const pEval =
-      state.shownHands[p.id] || evaluateDouNiuHand(state.hands[p.id], state.specialHands);
-    const bet = state.bets[p.id] || 1;
-    const cmp = compareNiuHands(pEval, bankerEval);
-    const playerWins = cmp > 0;
-    const winMult = playerWins ? pEval.multiplier : bankerEval.multiplier;
-    const amount = state.baseStake * state.bankerMultiplier * bet * winMult;
-
-    const delta = playerWins ? amount : -amount;
-    state.chips[p.id] = (state.chips[p.id] ?? 1000) + delta;
-    bankerDelta -= delta;
-
-    settlements.push({
-      playerId: p.id,
-      playerName: p.name,
-      isBanker: false,
-      bet,
-      hand: pEval,
-      delta,
-      totalChips: state.chips[p.id],
-    });
-
-    if (!playerWins) {
-      drinkPenalties.push({
-        playerId: p.id,
-        sips: Math.min(3, bankerEval.multiplier),
-        reason: `斗牛不敌庄家「${bankerEval.label}」`,
+  if (state.mode === 'all_compare') {
+    const loserSips = sipsForTier(winner.hand);
+    evaluatedList.forEach((item, idx) => {
+      const isWinner = idx === 0;
+      const isLoser = idx === evaluatedList.length - 1;
+      const sips = isLoser ? loserSips : 0;
+      rankings.push({
+        playerId: item.player.id,
+        playerName: item.player.name,
+        rank: idx + 1,
+        isBanker: false,
+        hand: item.hand,
+        drinkSips: sips,
+        verdict: isWinner ? '本局牛王' : isLoser ? `垫底喝 ${sips} 口` : '安全过关',
       });
-    }
-  }
-
-  state.chips[bankerId] = (state.chips[bankerId] ?? 1000) + bankerDelta;
-  const bankerPlayer = state.players.find((p) => p.id === bankerId)!;
-  settlements.unshift({
-    playerId: bankerId,
-    playerName: bankerPlayer.name,
-    isBanker: true,
-    bet: state.bankerMultiplier,
-    hand: bankerEval,
-    delta: bankerDelta,
-    totalChips: state.chips[bankerId],
-  });
-
-  if (bankerDelta < 0) {
-    drinkPenalties.push({
-      playerId: bankerId,
-      sips: bankerDelta <= -state.baseStake * 4 ? 2 : 1,
-      reason: `斗牛坐庄净输 ${Math.abs(bankerDelta)} 分`,
     });
+
+    drinkPenalties.push({
+      playerId: loser.player.id,
+      sips: loserSips,
+      reason: `斗牛垫底（牛王 ${winner.player.name} 出「${winner.hand.label}」）`,
+    });
+
+    state.lastMessage = `本局牛王 ${winner.player.name}（${winner.hand.label}）！垫底的 ${loser.player.name}（${loser.hand.label}）罚喝 ${loserSips} 口`;
+  } else {
+    // Rotating banker mode: everyone compares against the round banker
+    const bankerItem = evaluatedList.find((x) => x.player.id === state.bankerId) || evaluatedList[0];
+    let bankerLostCount = 0;
+
+    for (const item of evaluatedList) {
+      if (item.player.id === bankerItem.player.id) continue;
+      const beatBanker = compareNiuHands(item.hand, bankerItem.hand) > 0;
+      if (beatBanker) bankerLostCount += 1;
+    }
+
+    const bankerSips = bankerLostCount > 0 ? Math.min(3, bankerLostCount) : 0;
+
+    evaluatedList.forEach((item, idx) => {
+      const isBanker = item.player.id === bankerItem.player.id;
+      if (isBanker) {
+        rankings.push({
+          playerId: item.player.id,
+          playerName: item.player.name,
+          rank: idx + 1,
+          isBanker: true,
+          hand: item.hand,
+          drinkSips: bankerSips,
+          verdict: bankerSips > 0 ? `庄家输 ${bankerLostCount} 家 · 喝 ${bankerSips} 口` : '庄家通吃',
+        });
+        if (bankerSips > 0) {
+          drinkPenalties.push({
+            playerId: item.player.id,
+            sips: bankerSips,
+            reason: `斗牛轮庄不敌 ${bankerLostCount} 位闲家`,
+          });
+        }
+      } else {
+        const beatBanker = compareNiuHands(item.hand, bankerItem.hand) > 0;
+        const sips = beatBanker ? 0 : sipsForTier(bankerItem.hand);
+        rankings.push({
+          playerId: item.player.id,
+          playerName: item.player.name,
+          rank: idx + 1,
+          isBanker: false,
+          hand: item.hand,
+          drinkSips: sips,
+          verdict: beatBanker ? '赢过庄家' : `输给庄家 · 喝 ${sips} 口`,
+        });
+        if (sips > 0) {
+          drinkPenalties.push({
+            playerId: item.player.id,
+            sips,
+            reason: `斗牛不敌庄家「${bankerItem.hand.label}」`,
+          });
+        }
+      }
+    });
+
+    state.lastMessage =
+      bankerLostCount === 0
+        ? `庄家 ${bankerItem.player.name}（${bankerItem.hand.label}）全场通吃！`
+        : `庄家 ${bankerItem.player.name}（${bankerItem.hand.label}）被 ${bankerLostCount} 位闲家击败`;
   }
 
-  state.settlements = settlements;
+  state.rankings = rankings;
   state.phase = 'settle';
-  state.lastMessage =
-    bankerDelta > 0
-      ? `庄家 ${bankerPlayer.name}（${bankerEval.label}）通吃净赢 +${bankerDelta} 分！`
-      : bankerDelta < 0
-        ? `闲家逆袭！庄家 ${bankerPlayer.name}（${bankerEval.label}）净输 ${Math.abs(bankerDelta)} 分`
-        : `第 ${state.round} 局结算完毕，庄闲平分秋色`;
-
   return { state, drinkPenalties };
 }
 
@@ -385,75 +419,67 @@ export const douNiuPlugin: GamePlugin<DouNiuState, DouNiuView, DouNiuAction> = {
   id: 'dou-niu',
 
   createInitialState(players, options) {
+    const mode: DouNiuMode =
+      options?.mode === 'rotating_banker' ? 'rotating_banker' : 'all_compare';
     const specialHands = options?.specialHands !== false;
-    return dealNewRound(players, {}, 1, specialHands);
+    return dealNewRound(players, 1, mode, specialHands, {});
   },
 
   applyAction(state, playerId, action): GameActionResult<DouNiuState> {
     const next = structuredClone(state);
 
-    if (action.type === 'restart') {
-      return { state: dealNewRound(next.players, {}, 1, next.specialHands) };
+    if (action.type === 'setMode') {
+      return { state: dealNewRound(next.players, 1, action.mode, next.specialHands, {}) };
+    }
+
+    if (action.type === 'toggleSpecialHands') {
+      return {
+        state: dealNewRound(next.players, next.round, next.mode, !next.specialHands, next.winCounts),
+      };
     }
 
     if (action.type === 'nextRound') {
-      if (next.phase !== 'settle') return { state, error: '当前对局尚未结算' };
-      return { state: dealNewRound(next.players, next.chips, next.round + 1, next.specialHands) };
+      return {
+        state: dealNewRound(
+          next.players,
+          next.round + 1,
+          next.mode,
+          next.specialHands,
+          next.winCounts,
+        ),
+      };
     }
 
-    if (!next.players.some((p) => p.id === playerId)) {
-      return { state, error: '你不在本局牌桌中' };
-    }
-
-    if (action.type === 'rob') {
-      if (next.phase !== 'rob_banker') return { state, error: '当前不在抢庄阶段' };
-      if (![0, 1, 2, 3].includes(action.multiplier)) return { state, error: '无效的抢庄倍数' };
-      next.robBids[playerId] = action.multiplier;
-
-      if (Object.keys(next.robBids).length >= next.players.length) {
-        const maxBid = Math.max(...Object.values(next.robBids));
-        const candidates = next.players.filter((p) => next.robBids[p.id] === maxBid);
-        const banker = pickRandom(candidates);
-        next.bankerId = banker.id;
-        next.bankerMultiplier = maxBid > 0 ? maxBid : 1;
-        next.phase = 'betting';
-        next.lastMessage =
-          maxBid > 0
-            ? `${banker.name} 以 ${maxBid} 倍抢庄成功！请闲家选择下注倍数`
-            : `无人抢庄，随机指定 ${banker.name} 坐庄（1 倍），请闲家下注`;
-      } else {
-        next.lastMessage = `抢庄中（${Object.keys(next.robBids).length}/${next.players.length} 人已表态）`;
+    if (action.type === 'revealAll') {
+      if (next.phase !== 'arrange') return { state };
+      for (const p of next.players) {
+        if (!next.shownHands[p.id]) {
+          next.shownHands[p.id] = evaluateDouNiuHand(next.hands[p.id], next.specialHands);
+        }
       }
-      return { state: next };
-    }
-
-    if (action.type === 'bet') {
-      if (next.phase !== 'betting') return { state, error: '当前不在闲家下注阶段' };
-      if (playerId === next.bankerId) return { state, error: '庄家无需下注' };
-      if (![1, 2, 3, 5].includes(action.multiplier)) return { state, error: '无效的下注倍数' };
-      next.bets[playerId] = action.multiplier;
-
-      const nonBankers = next.players.filter((p) => p.id !== next.bankerId);
-      if (Object.keys(next.bets).length >= nonBankers.length) {
-        next.phase = 'arrange';
-        next.lastMessage = '第 5 张牌已揭晓！选 3 张凑 10 拼牛，或直接一键摊牌';
-      } else {
-        next.lastMessage = `闲家下注中（${Object.keys(next.bets).length}/${nonBankers.length}）`;
-      }
-      return { state: next };
+      return settleRound(next);
     }
 
     if (action.type === 'showHand') {
-      if (next.phase !== 'arrange') return { state, error: '当前不在拼牛摊牌阶段' };
-      const cards = next.hands[playerId];
-      const evaluated = evaluateDouNiuHand(cards, next.specialHands, action.selectedThreeIds);
-      next.shownHands[playerId] = evaluated;
+      if (next.phase !== 'arrange') return { state, error: '本局已亮牌结算' };
+      const targetId =
+        action.targetPlayerId && next.hands[action.targetPlayerId]
+          ? action.targetPlayerId
+          : playerId;
+      const cards = next.hands[targetId];
+      if (!cards) return { state, error: '找不到该玩家手牌' };
+
+      next.shownHands[targetId] = evaluateDouNiuHand(
+        cards,
+        next.specialHands,
+        action.selectedThreeIds,
+      );
 
       if (Object.keys(next.shownHands).length >= next.players.length) {
         return settleRound(next);
       }
 
-      const actor = next.players.find((p) => p.id === playerId);
+      const actor = next.players.find((p) => p.id === targetId);
       next.lastMessage = `${actor?.name || '玩家'} 已亮牌（${Object.keys(next.shownHands).length}/${next.players.length}）`;
       return { state: next };
     }
@@ -463,9 +489,6 @@ export const douNiuPlugin: GamePlugin<DouNiuState, DouNiuView, DouNiuAction> = {
 
   projectForPlayer(state, playerId): DouNiuView {
     const fullHand = state.hands[playerId] || [];
-    const showAllFive = state.phase === 'arrange' || state.phase === 'settle';
-    const myCards = showAllFive ? fullHand : fullHand.slice(0, 4);
-
     const handCounts: Record<string, number> = {};
     for (const [pid, h] of Object.entries(state.hands)) {
       handCounts[pid] = h.length;
@@ -474,48 +497,18 @@ export const douNiuPlugin: GamePlugin<DouNiuState, DouNiuView, DouNiuAction> = {
     const { hands, ...rest } = state;
     return {
       ...rest,
-      myCards,
+      myCards: fullHand,
       revealedHands: state.phase === 'settle' ? hands : null,
       handCounts,
-      myBestEval: showAllFive && fullHand.length === 5 ? evaluateDouNiuHand(fullHand, state.specialHands) : null,
+      myBestEval:
+        fullHand.length === 5 ? evaluateDouNiuHand(fullHand, state.specialHands) : null,
     };
   },
 
   getBotAction(state, botId) {
-    if (state.phase === 'rob_banker' && state.robBids[botId] === undefined) {
-      const four = (state.hands[botId] || []).slice(0, 4);
-      const tenCount = four.filter((c) => cardNiuPoint(c.rank) === 10).length;
-      const hasThreeTen =
-        four.length === 4 &&
-        [
-          [0, 1, 2],
-          [0, 1, 3],
-          [0, 2, 3],
-          [1, 2, 3],
-        ].some(
-          ([a, b, c]) =>
-            (cardNiuPoint(four[a].rank) + cardNiuPoint(four[b].rank) + cardNiuPoint(four[c].rank)) %
-              10 ===
-            0,
-        );
-
-      if (tenCount >= 3) return { type: 'rob', multiplier: 3 };
-      if (hasThreeTen) return { type: 'rob', multiplier: Math.random() < 0.6 ? 2 : 1 };
-      return { type: 'rob', multiplier: Math.random() < 0.35 ? 1 : 0 };
-    }
-
-    if (state.phase === 'betting' && botId !== state.bankerId && state.bets[botId] === undefined) {
-      const four = (state.hands[botId] || []).slice(0, 4);
-      const tenCount = four.filter((c) => cardNiuPoint(c.rank) === 10).length;
-      if (tenCount >= 3) return { type: 'bet', multiplier: 3 };
-      if (tenCount >= 2) return { type: 'bet', multiplier: 2 };
-      return { type: 'bet', multiplier: 1 };
-    }
-
     if (state.phase === 'arrange' && !state.shownHands[botId]) {
       return { type: 'showHand' };
     }
-
     return null;
   },
 };

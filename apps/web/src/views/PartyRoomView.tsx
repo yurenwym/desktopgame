@@ -20,7 +20,7 @@ import {
   type GameId,
   type PartyRoomState,
 } from '@desktopgame/shared';
-import { GameGlyph } from '../components/GameCard';
+import { GameGlyph, getGameCoverUrl } from '../components/GameCard';
 
 interface PartyRoomViewProps {
   room: PartyRoomState;
@@ -65,6 +65,7 @@ export function PartyRoomView({
   const [diceOnesWild, setDiceOnesWild] = useState(true);
   const [dicePerPlayer, setDicePerPlayer] = useState(5);
   const [douNiuSpecial, setDouNiuSpecial] = useState(true);
+  const [douNiuMode, setDouNiuMode] = useState<'all_compare' | 'rotating_banker'>('all_compare');
 
   const me = room.players.find((p) => p.id === myPlayerId);
   const isHost = Boolean(me?.isHost);
@@ -97,7 +98,7 @@ export function PartyRoomView({
     } else if (pickingGame.id === 'liars-dice') {
       options = { onesWild: diceOnesWild, dicePerPlayer };
     } else if (pickingGame.id === 'dou-niu') {
-      options = { specialHands: douNiuSpecial };
+      options = { specialHands: douNiuSpecial, mode: douNiuMode };
     }
     onStartGame(pickingGame.id, options, autoFillBots);
     setPickingGame(null);
@@ -499,15 +500,38 @@ export function PartyRoomView({
               )}
 
               {pickingGame.id === 'dou-niu' && (
-                <label className="flex items-center justify-between rounded-xl card-elevated px-3.5 py-3">
-                  <span>开启特殊高倍牌型（五花牛 ×4 / 炸弹牛 ×5 / 五小牛 ×6）</span>
-                  <input
-                    type="checkbox"
-                    checked={douNiuSpecial}
-                    onChange={(e) => setDouNiuSpecial(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                </label>
+                <div className="space-y-2.5">
+                  <div className="rounded-xl card-elevated p-3.5">
+                    <div className="mb-2 font-medium">酒桌比牌模式</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => setDouNiuMode('all_compare')}
+                        className={`rounded-xl py-2 font-medium ${
+                          douNiuMode === 'all_compare' ? 'btn-primary' : 'btn-ghost'
+                        }`}
+                      >
+                        通比垫底喝（推荐）
+                      </button>
+                      <button
+                        onClick={() => setDouNiuMode('rotating_banker')}
+                        className={`rounded-xl py-2 font-medium ${
+                          douNiuMode === 'rotating_banker' ? 'btn-primary' : 'btn-ghost'
+                        }`}
+                      >
+                        轮流坐庄比大小
+                      </button>
+                    </div>
+                  </div>
+                  <label className="flex items-center justify-between rounded-xl card-elevated px-3.5 py-3">
+                    <span>开启特殊牌型（五花牛 / 炸弹牛 / 五小牛）</span>
+                    <input
+                      type="checkbox"
+                      checked={douNiuSpecial}
+                      onChange={(e) => setDouNiuSpecial(e.target.checked)}
+                      className="accent-[var(--accent)]"
+                    />
+                  </label>
+                </div>
               )}
             </div>
 
@@ -549,32 +573,36 @@ function GameGroup({
   return (
     <div className="space-y-2">
       <div className="text-xs text-muted">{title}</div>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {games.map((g) => (
           <button
             key={g.id}
             disabled={!isHost}
             onClick={() => onPick(g)}
-            className={`card-surface flex items-center justify-between rounded-2xl p-3.5 text-left transition ${
-              isHost ? 'hover:border-[var(--accent)]/50 cursor-pointer' : 'opacity-70 cursor-default'
+            className={`group relative aspect-[16/10] overflow-hidden rounded-2xl border border-subtle bg-[#1a1815] text-left transition ${
+              isHost
+                ? 'cursor-pointer hover:border-[var(--accent)]/60'
+                : 'cursor-default opacity-75'
             }`}
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--accent)]">
-                <GameGlyph id={g.id} className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{g.name}</div>
-                <div className="truncate text-[11px] text-muted">
-                  {g.minPlayers}–{g.maxPlayers} 人 · {g.tags.slice(0, 2).join(' · ')}
-                </div>
-              </div>
-            </div>
+            <img
+              src={getGameCoverUrl(g.id)}
+              alt={g.name}
+              loading="lazy"
+              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#11100e]/92 via-[#11100e]/25 to-transparent" />
             {tagBuilder && (
-              <span className="ml-2 shrink-0 rounded-lg bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-muted">
+              <span className="absolute right-2.5 top-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-[#e8e2d8] backdrop-blur-xs">
                 {tagBuilder(g)}
               </span>
             )}
+            <div className="absolute inset-x-3 bottom-2.5">
+              <div className="truncate text-sm font-semibold text-[#f5f0e8]">{g.name}</div>
+              <div className="text-[10px] text-[#c7bfb3]">
+                {g.minPlayers}–{g.maxPlayers} 人
+              </div>
+            </div>
           </button>
         ))}
       </div>

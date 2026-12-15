@@ -257,48 +257,29 @@ test('dou-niu hand evaluator scores special hands, niu tiers, and tie-breakers a
   assert.ok(compareNiuHands(niuNiu, niu8) > 0);
 });
 
-test('dou-niu full round flow with 4-card rob, betting, 5th-card reveal, and settlement', () => {
-  let state = douNiuPlugin.createInitialState(players3, { specialHands: true });
-  // Only 4 cards visible during rob_banker
-  const vRob = douNiuPlugin.projectForPlayer(state, 'p1');
-  assert.equal(vRob.myCards.length, 4);
-  assert.equal(vRob.revealedHands, null);
+test('dou-niu minimalist drinking flow supports all-compare and rotating-banker modes', () => {
+  let state = douNiuPlugin.createInitialState(players3, { mode: 'all_compare', specialHands: true });
+  const v1 = douNiuPlugin.projectForPlayer(state, 'p1');
+  assert.equal(v1.myCards.length, 5);
+  assert.equal(v1.revealedHands, null);
+  assert.ok(v1.myBestEval);
 
-  // Rob banker
-  let res = douNiuPlugin.applyAction(state, 'p1', { type: 'rob', multiplier: 2 });
+  let res = douNiuPlugin.applyAction(state, 'p1', { type: 'showHand' });
   state = res.state;
-  res = douNiuPlugin.applyAction(state, 'p2', { type: 'rob', multiplier: 1 });
+  res = douNiuPlugin.applyAction(state, 'p2', { type: 'showHand' });
   state = res.state;
-  const botRob = douNiuPlugin.getBotAction!(state, 'bot1');
-  assert.ok(botRob);
-  res = douNiuPlugin.applyAction(state, 'bot1', botRob!);
-  state = res.state;
-  assert.equal(state.phase, 'betting');
-  assert.ok(state.bankerId);
+  const botAct = douNiuPlugin.getBotAction!(state, 'bot1');
+  assert.ok(botAct);
+  res = douNiuPlugin.applyAction(state, 'bot1', botAct!);
+  assert.equal(res.state.phase, 'settle');
+  assert.equal(res.state.rankings.length, 3);
+  assert.equal(res.drinkPenalties?.length, 1);
 
-  // Non-bankers bet
-  for (const p of state.players) {
-    if (p.id === state.bankerId) continue;
-    res = douNiuPlugin.applyAction(state, p.id, { type: 'bet', multiplier: 2 });
-    assert.equal(res.error, undefined);
-    state = res.state;
-  }
-  assert.equal(state.phase, 'arrange');
-
-  // Now 5 cards visible
-  const vArr = douNiuPlugin.projectForPlayer(state, 'p1');
-  assert.equal(vArr.myCards.length, 5);
-  assert.ok(vArr.myBestEval);
-
-  // Everyone shows hand -> settles
-  for (const p of state.players) {
-    res = douNiuPlugin.applyAction(state, p.id, { type: 'showHand' });
-    assert.equal(res.error, undefined);
-    state = res.state;
-  }
-  assert.equal(state.phase, 'settle');
-  assert.equal(state.settlements.length, 3);
-  // Zero-sum chips check
-  const totalChips = Object.values(state.chips).reduce((a, b) => a + b, 0);
-  assert.equal(totalChips, 3000);
+  // Switch to rotating_banker mode & test instant revealAll (offline mode)
+  res = douNiuPlugin.applyAction(res.state, 'p1', { type: 'setMode', mode: 'rotating_banker' });
+  assert.equal(res.state.mode, 'rotating_banker');
+  assert.ok(res.state.bankerId);
+  res = douNiuPlugin.applyAction(res.state, 'p1', { type: 'revealAll' });
+  assert.equal(res.state.phase, 'settle');
+  assert.equal(res.state.rankings.length, 3);
 });

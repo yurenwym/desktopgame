@@ -8,9 +8,14 @@ import {
   MessageCircleQuestion,
   Spade,
   Star,
-  Users,
 } from 'lucide-react';
 import type { GameCatalogItem, GameId } from '@desktopgame/shared';
+
+const JPG_COVERS = new Set<GameId>(['kings-cup', 'liars-dice']);
+
+export function getGameCoverUrl(id: GameId): string {
+  return `/covers/${id}.${JPG_COVERS.has(id) ? 'jpg' : 'svg'}`;
+}
 
 export function GameGlyph({ id, className = 'h-5 w-5' }: { id: GameId; className?: string }) {
   switch (id) {
@@ -51,62 +56,62 @@ export function GameCard({
   return (
     <div
       onClick={() => onSelect(game)}
-      className="card-surface group relative flex cursor-pointer flex-col justify-between rounded-2xl p-4 transition hover:border-[var(--border-strong)]"
+      className="group relative aspect-[16/10] cursor-pointer overflow-hidden rounded-2xl border border-subtle bg-[#1a1815] transition hover:border-[var(--accent)]/50"
     >
-      <div>
-        <div className="mb-3 flex items-start justify-between gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--accent)]">
-            <GameGlyph id={game.id} className="h-5 w-5" />
-          </div>
+      {/* Bespoke Minimalist Cover Illustration */}
+      <img
+        src={getGameCoverUrl(game.id)}
+        alt={game.name}
+        loading="lazy"
+        className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.04]"
+      />
 
-          <div className="flex items-center gap-1.5">
-            {statusTag ? (
-              <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-muted">
-                {statusTag}
-              </span>
-            ) : game.badge ? (
-              <span className="rounded-full bg-[var(--accent)]/14 px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-                {game.badge}
-              </span>
-            ) : null}
+      {/* Subtle Gradient Scrim for Crisp Typography */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#11100e]/92 via-[#11100e]/28 to-[#11100e]/10" />
 
-            {onToggleFavorite && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleFavorite(game.id);
-                }}
-                className="p-1 text-muted hover:text-[var(--accent)]"
-                aria-label="收藏游戏"
-              >
-                <Star
-                  className="h-3.5 w-3.5"
-                  fill={isFavorite ? 'currentColor' : 'none'}
-                  color={isFavorite ? 'var(--accent)' : undefined}
-                />
-              </button>
-            )}
-          </div>
+      {/* Top Overlay: Minimalist Tag & Favorite Star */}
+      <div className="absolute inset-x-3.5 top-3 flex items-center justify-between">
+        <div>
+          {statusTag ? (
+            <span className="rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] text-[#e8e2d8] backdrop-blur-xs">
+              {statusTag}
+            </span>
+          ) : game.badge ? (
+            <span className="rounded-full bg-[#171512]/70 px-2.5 py-0.5 text-[11px] font-medium text-[#d4a36a] backdrop-blur-xs">
+              {game.badge}
+            </span>
+          ) : null}
         </div>
 
-        <h3 className="text-[15px] font-semibold tracking-tight">{game.name}</h3>
-        <p className="mt-0.5 text-[11px] text-muted">{game.subtitle}</p>
-        <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-muted">{game.summary}</p>
+        {onToggleFavorite && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(game.id);
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-black/45 text-[#e8e2d8]/80 backdrop-blur-xs transition hover:bg-black/65 hover:text-[#d4a36a]"
+            aria-label="收藏游戏"
+          >
+            <Star
+              className="h-3.5 w-3.5"
+              fill={isFavorite ? 'currentColor' : 'none'}
+              color={isFavorite ? '#d4a36a' : undefined}
+            />
+          </button>
+        )}
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-subtle pt-3 text-[11px] text-muted">
-        <span className="flex items-center gap-1">
-          <Users className="h-3 w-3" />
-          {game.minPlayers}–{game.maxPlayers} 人
-        </span>
-        <div className="flex items-center gap-1.5">
-          {game.supportsOffline && (
-            <span className="rounded-md bg-[var(--surface-2)] px-1.5 py-0.5">单机</span>
-          )}
-          {game.supportsBot && (
-            <span className="rounded-md bg-[var(--surface-2)] px-1.5 py-0.5">人机</span>
-          )}
+      {/* Bottom Overlay: Clean Minimalist Title & Meta Only */}
+      <div className="absolute inset-x-4 bottom-3.5 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="truncate text-base font-semibold tracking-tight text-[#f5f0e8]">
+            {game.name}
+          </h3>
+          <p className="mt-0.5 text-[11px] text-[#c7bfb3]">
+            {game.minPlayers}–{game.maxPlayers} 人
+            {game.supportsOffline ? ' · 单机 / 联机' : ' · 联机'}
+          </p>
         </div>
       </div>
     </div>

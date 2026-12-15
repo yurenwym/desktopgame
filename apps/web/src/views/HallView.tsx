@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { GAME_CATALOG, type GameCatalogItem, type GameCategory, type GameId } from '@desktopgame/shared';
-import { GameCard, GameGlyph } from '../components/GameCard';
+import { GameCard, getGameCoverUrl } from '../components/GameCard';
 
 interface HallViewProps {
   favorites: GameId[];
@@ -195,28 +195,31 @@ export function HallView({
           onClick={() => setSelectedGame(null)}
         >
           <div
-            className="card-surface animate-pop w-full max-w-md rounded-t-2xl p-6 sm:rounded-2xl"
+            className="card-surface animate-pop w-full max-w-md overflow-hidden rounded-t-2xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--accent)]">
-                  <GameGlyph id={selectedGame.id} className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold">{selectedGame.name}</h2>
-                  <p className="text-xs text-muted">{selectedGame.subtitle}</p>
-                </div>
-              </div>
+            {/* Cover Banner Header */}
+            <div className="relative aspect-[16/9] w-full bg-[#1a1815]">
+              <img
+                src={getGameCoverUrl(selectedGame.id)}
+                alt={selectedGame.name}
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[var(--surface)] via-black/25 to-transparent" />
               <button
                 onClick={() => setSelectedGame(null)}
-                className="p-1 text-muted hover:text-[var(--ink)]"
+                className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-[#f5f0e8] backdrop-blur-xs hover:bg-black/70"
               >
                 <X className="h-4 w-4" />
               </button>
+              <div className="absolute bottom-3 left-5">
+                <h2 className="text-xl font-semibold text-[#f5f0e8]">{selectedGame.name}</h2>
+                <p className="text-xs text-[#cfc7bb]">{selectedGame.subtitle}</p>
+              </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
+            <div className="p-5 pt-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span className="flex items-center gap-1 rounded-lg bg-[var(--surface-2)] px-2.5 py-1">
                 <Users className="h-3.5 w-3.5" />
                 {selectedGame.minPlayers}–{selectedGame.maxPlayers} 人
@@ -278,6 +281,7 @@ export function HallView({
                   <span>单机放桌面玩</span>
                 </button>
               )}
+            </div>
             </div>
           </div>
         </div>
