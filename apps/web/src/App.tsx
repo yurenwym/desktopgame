@@ -9,7 +9,7 @@ import {
 } from '@desktopgame/shared';
 import { applyTheme, loadProfile, saveProfile, type UserProfile } from './lib/identity';
 import { emitAck, getSocket } from './lib/socket';
-import { playTone } from './lib/sound';
+import { playTone, type SoundTone } from './lib/sound';
 import { HallView } from './views/HallView';
 import { PublicRoomsView } from './views/PublicRoomsView';
 import { ProfileView } from './views/ProfileView';
@@ -72,7 +72,7 @@ export function App() {
   }, []);
 
   const triggerTone = useCallback(
-    (type: 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice') => {
+    (type: SoundTone) => {
       playTone(type, profile.soundEnabled, profile.hapticsEnabled);
     },
     [profile.hapticsEnabled, profile.soundEnabled],
@@ -181,9 +181,19 @@ export function App() {
 
     const onDrinkEvents = (events: DrinkEvent[]) => {
       if (events.length > 0) {
-        setDrinkToasts(events);
-        playTone('clink', profile.soundEnabled, profile.hapticsEnabled);
-        setTimeout(() => setDrinkToasts([]), 3200);
+        const isWheelSpin = events.some(
+          (e) => e.reason.includes('转盘') || e.reason.includes('踩雷'),
+        );
+        const show = () => {
+          setDrinkToasts(events);
+          playTone('clink', profile.soundEnabled, profile.hapticsEnabled);
+          setTimeout(() => setDrinkToasts([]), 3200);
+        };
+        if (isWheelSpin) {
+          setTimeout(show, 2900);
+        } else {
+          show();
+        }
       }
     };
 

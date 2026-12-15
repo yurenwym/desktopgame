@@ -52,9 +52,27 @@ export type BombRouletteAction =
   | { type: 'updateWedges'; wedges: WheelWedge[] }
   | { type: 'resetGrid' };
 
+function computeSpinAngle(
+  wedges: WheelWedge[],
+  targetWedgeId: string,
+  prevAngle: number,
+): number {
+  const wedgeIdx = Math.max(
+    0,
+    wedges.findIndex((w) => w.id === targetWedgeId),
+  );
+  const sliceDeg = 360 / wedges.length;
+  const jitter = (Math.random() - 0.5) * sliceDeg * 0.45;
+  const targetCenter = wedgeIdx * sliceDeg + sliceDeg / 2 + jitter;
+  const extraSpins = 360 * randomInt(5, 7);
+  const alignedMod = (360 - (targetCenter % 360) + 360) % 360;
+  const base = Math.ceil(prevAngle / 360) * 360;
+  return base + extraSpins + alignedMod;
+}
+
 function createBombs(gridSize: number, bombCount: number): number[] {
   const safeSize = Math.max(9, Math.min(25, gridSize));
-  const safeBombs = Math.max(1, Math.min(3, bombCount, safeSize - 1));
+  const safeBombs = Math.max(1, Math.min(5, bombCount, safeSize - 1));
   const indices = Array.from({ length: safeSize }, (_, i) => i);
   return shuffle(indices).slice(0, safeBombs);
 }
@@ -102,7 +120,7 @@ export const bombRoulettePlugin: GamePlugin<
 
     if (action.type === 'configureGrid') {
       next.gridSize = Math.max(9, Math.min(25, action.gridSize));
-      next.bombCount = Math.max(1, Math.min(3, action.bombCount));
+      next.bombCount = Math.max(1, Math.min(5, action.bombCount, next.gridSize - 1));
       next.bombIndices = createBombs(next.gridSize, next.bombCount);
       next.revealed = [];
       next.explodedIndex = null;
@@ -140,15 +158,7 @@ export const bombRoulettePlugin: GamePlugin<
 
     if (action.type === 'spinWheel') {
       const wedge = pickRandom(next.wedges);
-      const wedgeIdx = next.wedges.findIndex((w) => w.id === wedge.id);
-      const sliceDeg = 360 / next.wedges.length;
-      const targetCenter = wedgeIdx * sliceDeg + sliceDeg / 2;
-      const prevAngle = next.lastSpin?.angle ?? 0;
-      const extraSpins = 360 * randomInt(4, 6);
-      // Pointer is at top (0deg), so rotate wheel so targetCenter lands under 0deg
-      const aligned = extraSpins + (360 - targetCenter);
-      const base = Math.floor(prevAngle / 360) * 360;
-      const angle = base + aligned;
+      const angle = computeSpinAngle(next.wedges, wedge.id, next.lastSpin?.angle ?? 0);
 
       next.lastSpin = {
         wedge,
@@ -156,7 +166,7 @@ export const bombRoulettePlugin: GamePlugin<
         actorName: actor.name,
         spinId: (next.lastSpin?.spinId ?? 0) + 1,
       };
-      next.lastMessage = `${actor.name} 转到了「${wedge.label}」`;
+      next.lastMessage = `${actor.name} 启动了命运转盘`;
       next.turnIndex = (next.turnIndex + 1) % next.players.length;
 
       const penalties: Array<{ playerId: string; sips: number; reason: string }> = [];
@@ -193,14 +203,16 @@ export const bombRoulettePlugin: GamePlugin<
       if (next.bombIndices.includes(action.index)) {
         next.explodedIndex = action.index;
         next.explodedBy = actor.name;
-        const punish = pickRandom(next.wedges.filter((w) => w.tone !== 'safe'));
+        const punishPool = next.wedges.filter((w) => w.tone !== 'safe');
+        const punish = pickRandom(punishPool.length > 0 ? punishPool : next.wedges);
+        const angle = computeSpinAngle(next.wedges, punish.id, next.lastSpin?.angle ?? 0);
         next.lastSpin = {
           wedge: punish,
-          angle: (next.lastSpin?.angle ?? 0) + 720,
+          angle,
           actorName: actor.name,
           spinId: (next.lastSpin?.spinId ?? 0) + 1,
         };
-        next.lastMessage = `💥 轰！${actor.name} 踩中炸弹！随机惩罚：${punish.label}`;
+        next.lastMessage = `💥 轰！踩中炸弹，惩罚转盘已启动！`;
         next.turnIndex = (next.turnIndex + 1) % next.players.length;
         return {
           state: next,

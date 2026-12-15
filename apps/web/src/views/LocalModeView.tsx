@@ -19,11 +19,12 @@ import { BombRouletteView } from './games/BombRouletteView';
 import { NeverHaveIView } from './games/NeverHaveIView';
 import { LocalDiceCupView } from './games/LocalDiceCupView';
 import { LocalDouNiuView } from './games/LocalDouNiuView';
+import type { SoundTone } from '../lib/sound';
 
 interface LocalModeViewProps {
   initialGameId: GameId | null;
   onExit: () => void;
-  onTone: (type: 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice') => void;
+  onTone: (type: SoundTone) => void;
 }
 
 const OFFLINE_GAMES = GAME_CATALOG.filter((g) => g.supportsOffline);
@@ -84,9 +85,11 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
       if (evs.length > 0) {
         setPlayers(clonedPlayers);
         setDrinkEvents((prev) => [...evs, ...prev].slice(0, 30));
-        setToasts(evs);
-        onTone('clink');
-        setTimeout(() => setToasts([]), 3200);
+        if (activeGameId !== 'bomb-roulette') {
+          setToasts(evs);
+          onTone('clink');
+          setTimeout(() => setToasts([]), 3200);
+        }
       }
     }
   };
@@ -140,7 +143,9 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
 
           {/* Tabletop Player Roster */}
           <div className="mt-4 border-t border-subtle pt-4">
-            <div className="mb-2 text-xs text-muted">本桌玩家（可自由增减，用于轮流提示与计杯）</div>
+            <div className="mb-2 text-xs text-muted">
+              本桌玩家名单（用于「国王杯 / 我有你没有」轮流记杯；大话骰、斗牛、炸弹轮盘无需名单直接玩）
+            </div>
             <div className="flex flex-wrap gap-2">
               {players.map((p) => (
                 <span

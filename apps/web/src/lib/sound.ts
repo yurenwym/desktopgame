@@ -12,15 +12,18 @@ function getCtx(): AudioContext | null {
   return audioCtx;
 }
 
+export type SoundTone = 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice' | 'wheel';
+
 export function playTone(
-  type: 'tap' | 'card' | 'clink' | 'boom' | 'win' | 'dice',
+  type: SoundTone,
   soundEnabled = true,
   hapticsEnabled = true,
 ): void {
   if (hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-    if (type === 'boom') navigator.vibrate([60, 40, 120]);
+    if (type === 'boom') navigator.vibrate([70, 40, 140]);
     else if (type === 'win') navigator.vibrate([30, 30, 60]);
     else if (type === 'dice') navigator.vibrate([18, 35, 22, 35, 16, 40, 12]);
+    else if (type === 'wheel') navigator.vibrate([15, 60, 15, 80, 15]);
     else navigator.vibrate(12);
   }
   if (!soundEnabled) return;
@@ -28,6 +31,28 @@ export function playTone(
   if (!ctx) return;
 
   const now = ctx.currentTime;
+
+  if (type === 'wheel') {
+    // Decelerating pointer-peg ticks synchronized with the 2.6s wheel spin
+    const ticks = [
+      0.06, 0.13, 0.21, 0.3, 0.4, 0.52, 0.66, 0.82, 1.0, 1.21, 1.46, 1.76, 2.12, 2.52,
+    ];
+    ticks.forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const freq = 920 - idx * 24;
+      osc.frequency.setValueAtTime(freq, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(340, now + offset + 0.025);
+      gain.gain.setValueAtTime(0.055, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.03);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.032);
+    });
+    return;
+  }
 
   if (type === 'dice') {
     // Realistic multi-click acrylic dice rattle sound inside a cup
