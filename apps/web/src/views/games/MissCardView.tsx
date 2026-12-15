@@ -14,6 +14,7 @@ import type { SoundTone } from '../../lib/sound';
 interface MissCardViewProps {
   view: MissCardState;
   myPlayerId: string;
+  isHost?: boolean;
   isLocal?: boolean;
   onAction: (action: Record<string, unknown>, actorOverrideId?: string) => void;
   onTone: (type: SoundTone) => void;
@@ -24,6 +25,7 @@ const RANKS: MissRank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J
 export function MissCardView({
   view,
   myPlayerId,
+  isHost,
   isLocal,
   onAction,
   onTone,
@@ -32,7 +34,11 @@ export function MissCardView({
   const [includeMissOnPenalty, setIncludeMissOnPenalty] = useState(true);
 
   const currentPlayer = view.players[view.turnIndex];
-  const isMyTurn = isLocal || view.players.length <= 1 || currentPlayer?.id === myPlayerId;
+  const isMyTurn =
+    isLocal ||
+    view.players.length <= 1 ||
+    currentPlayer?.id === myPlayerId ||
+    Boolean(isHost && currentPlayer?.isGuest);
   const isRed = view.current?.card.suit === '♥' || view.current?.card.suit === '♦';
 
   const handleDraw = () => {
@@ -263,7 +269,9 @@ export function MissCardView({
         ) : (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {view.heldProps.map((prop) => {
-              const canUse = isLocal || prop.ownerId === myPlayerId;
+              const ownerObj = view.players.find((pl) => pl.id === prop.ownerId);
+              const canUse =
+                isLocal || prop.ownerId === myPlayerId || Boolean(isHost && ownerObj?.isGuest);
               return (
                 <div
                   key={prop.id}
@@ -288,7 +296,14 @@ export function MissCardView({
                     disabled={!canUse}
                     onClick={() => {
                       onTone('win');
-                      onAction({ type: 'useProp', propId: prop.id }, isLocal ? prop.ownerId : undefined);
+                      onAction(
+                        {
+                          type: 'useProp',
+                          propId: prop.id,
+                          _guestActorId: !isLocal && ownerObj?.isGuest ? prop.ownerId : undefined,
+                        },
+                        isLocal ? prop.ownerId : undefined,
+                      );
                     }}
                     className="btn-primary rounded-lg px-3 py-1.5 text-[11px]"
                   >

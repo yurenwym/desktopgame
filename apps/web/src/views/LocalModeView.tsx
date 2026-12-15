@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { ArrowLeft, CupSoda, Plus, Smartphone, Wine, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, CupSoda, Plus, Smartphone, Users, Wine, X } from 'lucide-react';
 import {
   DEFAULT_DRINK_CONFIG,
   GAME_CATALOG,
   GAME_MAP,
   GAME_PLUGINS,
   applyDrinkPenalties,
+  syncGamePlayers,
   type DrinkConfig,
   type DrinkEvent,
   type GameId,
@@ -13,6 +14,7 @@ import {
 } from '@desktopgame/shared';
 import { GameCard } from '../components/GameCard';
 import { DrinkBoardModal, DrinkToastBanner } from '../components/DrinkBoard';
+import { PlayerManagerModal } from '../components/PlayerManagerModal';
 import { RulesBar } from '../components/RulesDrawer';
 import { MissCardView } from './games/MissCardView';
 import { BombRouletteView } from './games/BombRouletteView';
@@ -20,6 +22,34 @@ import { NeverHaveIView } from './games/NeverHaveIView';
 import { LocalDiceCupView } from './games/LocalDiceCupView';
 import { LocalDouNiuView } from './games/LocalDouNiuView';
 import type { SoundTone } from '../lib/sound';
+
+const LOCAL_ROSTER_KEY = 'juyiju_local_players_v1';
+
+function loadInitialLocalPlayers(): PartyPlayer[] {
+  const defaults: PartyPlayer[] = [
+    { id: 'loc_1', name: '玩家 1', seat: 0, isHost: true, isBot: false, online: true, rulesReady: true, drinkCount: 0 },
+    { id: 'loc_2', name: '玩家 2', seat: 1, isHost: false, isBot: false, online: true, rulesReady: true, drinkCount: 0 },
+    { id: 'loc_3', name: '玩家 3', seat: 2, isHost: false, isBot: false, online: true, rulesReady: true, drinkCount: 0 },
+  ];
+  try {
+    const raw = localStorage.getItem(LOCAL_ROSTER_KEY);
+    if (!raw) return defaults;
+    const names = JSON.parse(raw) as Array<{ id: string; name: string }>;
+    if (!Array.isArray(names) || names.length === 0) return defaults;
+    return names.slice(0, 12).map((item, idx) => ({
+      id: item.id || `loc_${idx + 1}`,
+      name: String(item.name || `玩家 ${idx + 1}`).slice(0, 14),
+      seat: idx,
+      isHost: idx === 0,
+      isBot: false,
+      online: true,
+      rulesReady: true,
+      drinkCount: 0,
+    }));
+  } catch {
+    return defaults;
+  }
+}
 
 interface LocalModeViewProps {
   initialGameId: GameId | null;
@@ -30,17 +60,40 @@ interface LocalModeViewProps {
 const OFFLINE_GAMES = GAME_CATALOG.filter((g) => g.supportsOffline);
 
 export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewProps) {
-  const [players, setPlayers] = useState<PartyPlayer[]>([
-    { id: 'loc_1', name: '玩家 1', seat: 0, isHost: true, isBot: false, online: true, rulesReady: true, drinkCount: 0 },
-    { id: 'loc_2', name: '玩家 2', seat: 1, isHost: false, isBot: false, online: true, rulesReady: true, drinkCount: 0 },
-    { id: 'loc_3', name: '玩家 3', seat: 2, isHost: false, isBot: false, online: true, rulesReady: true, drinkCount: 0 },
-  ]);
+  const [players, setPlayers] = useState<PartyPlayer[]>(() => loadInitialLocalPlayers());
   const [newName, setNewName] = useState('');
   const [drinkConfig, setDrinkConfig] = useState<DrinkConfig>({ ...DEFAULT_DRINK_CONFIG });
   const [drinkEvents, setDrinkEvents] = useState<DrinkEvent[]>([]);
   const [toasts, setToasts] = useState<DrinkEvent[]>([]);
   const [showDrinkBoard, setShowDrinkBoard] = useState(false);
+  const [showPlayerManager, setShowPlayerManager] = useState(false);
   const [showRules, setShowRules] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        LOCAL_ROSTER_KEY,
+        JSON.stringify(players.map((p) => ({ id: p.id, name: p.name }))),
+      );
+    } catch {
+      // ignore storage failures
+    }
+  }, [players]);
+
+  const applyRosterUpdate = (nextPlayers: PartyPlayer[]) => {
+    setPlayers(nextPlayers);
+    if (activeGameId && localState != null) {
+      setLocalState((prev: unknown) =>
+        prev != null
+          ? syncGamePlayers(
+              activeGameId,
+              prev,
+              nextPlayers.map((p) => ({ id: p.id, name: p.name, isBot: false })),
+            )
+          : prev,
+      );
+    }
+  };
 
   const [activeGameId, setActiveGameId] = useState<GameId | null>(initialGameId);
   const [localState, setLocalState] = useState<unknown>(() => {
@@ -94,29 +147,40 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
     }
   };
 
-  const addPlayer = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = newName.trim().slice(0, 12);
+  const addPlayerByName = (rawName: string) => {
+    const clean = rawName.trim().slice(0, 14);
     if (!clean || players.length >= 12) return;
-    setPlayers((prev) => [
-      ...prev,
+    const nextPlayers: PartyPlayer[] = [
+      ...players,
       {
         id: `loc_${Date.now().toString(36)}`,
         name: clean,
-        seat: prev.length,
+        seat: players.length,
         isHost: false,
         isBot: false,
         online: true,
         rulesReady: true,
         drinkCount: 0,
       },
-    ]);
+    ];
+    applyRosterUpdate(nextPlayers);
+  };
+
+  const addPlayer = (e: React.FormEvent) => {
+    e.preventDefault();
+    addPlayerByName(newName);
     setNewName('');
+  };
+
+  const renameLocalPlayer = (id: string, name: string) => {
+    const clean = name.trim().slice(0, 14);
+    if (!clean) return;
+    applyRosterUpdate(players.map((p) => (p.id === id ? { ...p, name: clean } : p)));
   };
 
   const removePlayer = (id: string) => {
     if (players.length <= 1) return;
-    setPlayers((prev) => prev.filter((p) => p.id !== id));
+    applyRosterUpdate(players.filter((p) => p.id !== id));
   };
 
   if (!activeGameId) {
@@ -225,6 +289,15 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
 
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setShowPlayerManager(true)}
+            className="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
+            title="管理或自定义本局玩家"
+          >
+            <Users className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>玩家 {players.length}</span>
+          </button>
+
+          <button
             onClick={() => setShowDrinkBoard(true)}
             className="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
           >
@@ -282,6 +355,29 @@ export function LocalModeView({ initialGameId, onExit, onTone }: LocalModeViewPr
       {activeGameId === 'liars-dice' && <LocalDiceCupView onTone={onTone} />}
 
       {activeGameId === 'dou-niu' && <LocalDouNiuView onTone={onTone} />}
+
+      {showPlayerManager && (
+        <PlayerManagerModal
+          players={players}
+          myPlayerId={players[0]?.id || 'local'}
+          isHost
+          isLocal
+          activeGameId={activeGameId}
+          onAddPlayer={(name) => {
+            onTone('tap');
+            addPlayerByName(name);
+          }}
+          onRenamePlayer={(id, name) => {
+            onTone('tap');
+            renameLocalPlayer(id, name);
+          }}
+          onRemovePlayer={(id) => {
+            onTone('tap');
+            removePlayer(id);
+          }}
+          onClose={() => setShowPlayerManager(false)}
+        />
+      )}
 
       {showDrinkBoard && (
         <DrinkBoardModal

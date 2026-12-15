@@ -2,9 +2,11 @@ import {
   DEFAULT_DRINK_CONFIG,
   GAME_MAP,
   GAME_PLUGINS,
+  HOT_ROSTER_GAMES,
   applyDrinkPenalties,
   generateRoomCode,
   makeId,
+  syncGamePlayers,
   type ActiveGameMeta,
   type ChatMessage,
   type DrinkConfig,
@@ -314,17 +316,146 @@ export class PartyManager {
   }
 
   removeBot(socketId: string, botId: string): { error?: string } {
+    return this.removeCustomPlayer(socketId, botId);
+  }
+
+  addCustomPlayer(
+    socketId: string,
+    rawName: string,
+    asBot: boolean,
+  ): { error?: string; pendingRestart?: boolean } {
     const ctx = this.getMemberBySocket(socketId);
     if (!ctx) return { error: '未加入房间' };
-    if (!ctx.player.isHost) return { error: '只有房主可以移除人机' };
-    if (ctx.room.activeGame) return { error: '请先返回派对房再移除人机' };
-    const idx = ctx.room.players.findIndex((p) => p.id === botId && p.isBot);
-    if (idx < 0) return { error: '找不到对应人机' };
-    const [removed] = ctx.room.players.splice(idx, 1);
-    this.pushSystemChat(ctx.room, `已移除人机：${removed.name}`);
+    if (!ctx.player.isHost) return { error: '只有房主可以添加自定义玩家' };
+
+    const room = ctx.room;
+    const gameMeta = room.activeGame ? GAME_MAP[room.activeGame.gameId] : null;
+    const maxCap = Math.max(room.maxSeats, gameMeta?.maxPlayers ?? 12, 12);
+    if (room.players.length >= maxCap) return { error: `最多支持 ${maxCap} 位玩家` };
+    if (room.players.length >= room.maxSeats && room.maxSeats < 12) {
+      room.maxSeats = Math.min(12, room.players.length + 1);
+    }
+
+    const cleanName = rawName.trim().slice(0, 14);
+    if (!cleanName) return { error: '请输入玩家昵称' };
+
+    const usedSeats = new Set(room.players.map((p) => p.seat));
+    let openSeat = 0;
+    while (usedSeats.has(openSeat)) openSeat++;
+
+    const newPlayer: PartyPlayer = {
+      id: makeId(asBot ? 'bot' : 'guest'),
+      name: cleanName,
+      seat: openSeat,
+      isHost: false,
+      isBot: Boolean(asBot),
+      isGuest: !asBot,
+      online: true,
+      rulesReady: true,
+      drinkCount: 0,
+    };
+
+    room.players.push(newPlayer);
+    room.players.sort((a, b) => a.seat - b.seat);
+
+    let pendingRestart = false;
+    if (room.activeGame && room.gameState != null) {
+      if (HOT_ROSTER_GAMES.has(room.activeGame.gameId)) {
+        room.gameState = syncGamePlayers(
+          room.activeGame.gameId,
+          room.gameState,
+          room.players.map((p) => ({ id: p.id, name: p.name, isBot: p.isBot, isGuest: p.isGuest })),
+        );
+      } else {
+        pendingRestart = true;
+      }
+    }
+
+    this.pushSystemChat(
+      room,
+      `已添加${asBot ? '自定义人机' : '代管玩家'}：${cleanName}${pendingRestart ? '（重开本局或下局入座）' : ''}`,
+    );
+    room.lastActivity = Date.now();
+    this.onBroadcast(room);
+    return { pendingRestart };
+  }
+
+  renamePlayer(
+    socketId: string,
+    targetPlayerId: string,
+    rawName: string,
+  ): { error?: string } {
+    const ctx = this.getMemberBySocket(socketId);
+    if (!ctx) return { error: '未加入房间' };
+    const cleanName = rawName.trim().slice(0, 14);
+    if (!cleanName) return { error: '昵称不能为空' };
+
+    const target = ctx.room.players.find((p) => p.id === targetPlayerId);
+    if (!target) return { error: '找不到对应玩家' };
+
+    const canEdit =
+      target.id === ctx.player.id || (ctx.player.isHost && (target.isBot || target.isGuest));
+    if (!canEdit) return { error: '只能修改自己的昵称，或由房主修改人机/代管玩家昵称' };
+
+    const oldName = target.name;
+    target.name = cleanName;
+
+    if (ctx.room.activeGame && ctx.room.gameState != null) {
+      ctx.room.gameState = syncGamePlayers(
+        ctx.room.activeGame.gameId,
+        ctx.room.gameState,
+        ctx.room.players.map((p) => ({ id: p.id, name: p.name, isBot: p.isBot, isGuest: p.isGuest })),
+      );
+    }
+
+    if (oldName !== cleanName) {
+      this.pushSystemChat(ctx.room, `${oldName} 已更名为 ${cleanName}`);
+    }
     ctx.room.lastActivity = Date.now();
     this.onBroadcast(ctx.room);
     return {};
+  }
+
+  removeCustomPlayer(
+    socketId: string,
+    targetId: string,
+  ): { error?: string; pendingRestart?: boolean } {
+    const ctx = this.getMemberBySocket(socketId);
+    if (!ctx) return { error: '未加入房间' };
+    if (!ctx.player.isHost) return { error: '只有房主可以移除玩家' };
+    const idx = ctx.room.players.findIndex(
+      (p) => p.id === targetId && (p.isBot || p.isGuest),
+    );
+    if (idx < 0) return { error: '只能移除人机或代管玩家' };
+
+    const [removed] = ctx.room.players.splice(idx, 1);
+    let pendingRestart = false;
+    if (ctx.room.activeGame && ctx.room.gameState != null) {
+      if (HOT_ROSTER_GAMES.has(ctx.room.activeGame.gameId)) {
+        ctx.room.gameState = syncGamePlayers(
+          ctx.room.activeGame.gameId,
+          ctx.room.gameState,
+          ctx.room.players.map((p) => ({ id: p.id, name: p.name, isBot: p.isBot, isGuest: p.isGuest })),
+        );
+      } else {
+        pendingRestart = true;
+      }
+    }
+
+    this.pushSystemChat(ctx.room, `已移除：${removed.name}`);
+    ctx.room.lastActivity = Date.now();
+    this.onBroadcast(ctx.room);
+    return { pendingRestart };
+  }
+
+  restartActiveGame(socketId: string): { error?: string } {
+    const ctx = this.getMemberBySocket(socketId);
+    if (!ctx) return { error: '未加入房间' };
+    if (!ctx.player.isHost) return { error: '只有房主可以重开本局' };
+    if (!ctx.room.activeGame) return { error: '当前没有正在进行的游戏' };
+
+    const { gameId, options } = ctx.room.activeGame;
+    return this.startGame(socketId, gameId, options, false);
   }
 
   sendChat(socketId: string, text: string): { error?: string } {
@@ -479,7 +610,23 @@ export class PartyManager {
     const plugin = GAME_PLUGINS[room.activeGame.gameId];
     if (!plugin) return { error: '游戏插件未加载' };
 
-    const result = plugin.applyAction(room.gameState, player.id, action);
+    // Allow host to act on behalf of host-managed offline guest players in hot-roster drinking games
+    let effectivePlayerId = player.id;
+    if (player.isHost && HOT_ROSTER_GAMES.has(room.activeGame.gameId)) {
+      const explicitGuestId =
+        typeof action._guestActorId === 'string' ? action._guestActorId : null;
+      if (explicitGuestId && room.players.some((p) => p.id === explicitGuestId && p.isGuest)) {
+        effectivePlayerId = explicitGuestId;
+      } else {
+        const st = room.gameState as { players?: Array<{ id: string }>; turnIndex?: number };
+        const turnPlayerId = st.players?.[st.turnIndex ?? 0]?.id;
+        if (turnPlayerId && room.players.some((p) => p.id === turnPlayerId && p.isGuest)) {
+          effectivePlayerId = turnPlayerId;
+        }
+      }
+    }
+
+    const result = plugin.applyAction(room.gameState, effectivePlayerId, action);
     if (result.error) return { error: result.error };
 
     room.gameState = result.state;

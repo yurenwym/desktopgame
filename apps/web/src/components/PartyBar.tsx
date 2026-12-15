@@ -1,10 +1,11 @@
-import { ArrowLeft, CupSoda, QrCode, Wine } from 'lucide-react';
+import { ArrowLeft, CupSoda, QrCode, Users, Wine } from 'lucide-react';
 import type { PartyRoomState } from '@desktopgame/shared';
 
 interface PartyBarProps {
   room: PartyRoomState;
   isHost: boolean;
   onOpenQr: () => void;
+  onOpenPlayers: () => void;
   onOpenDrinkBoard: () => void;
   onReturnToParty: () => void;
 }
@@ -13,6 +14,7 @@ export function PartyBar({
   room,
   isHost,
   onOpenQr,
+  onOpenPlayers,
   onOpenDrinkBoard,
   onReturnToParty,
 }: PartyBarProps) {
@@ -36,6 +38,16 @@ export function PartyBar({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={onOpenPlayers}
+            className="btn-ghost flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs"
+            title="管理或自定义本局玩家"
+          >
+            <Users className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>玩家</span>
+            <span className="font-mono text-[11px] text-muted">{room.players.length}</span>
+          </button>
+
           <button
             onClick={onOpenDrinkBoard}
             className="btn-ghost flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs"

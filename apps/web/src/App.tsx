@@ -18,6 +18,7 @@ import { LocalModeView } from './views/LocalModeView';
 import { PartyBar } from './components/PartyBar';
 import { RulesBar } from './components/RulesDrawer';
 import { DrinkBoardModal, DrinkToastBanner } from './components/DrinkBoard';
+import { PlayerManagerModal } from './components/PlayerManagerModal';
 import { QrModal } from './components/QrModal';
 
 // Per-game lazy code splitting (keeps initial hall load super fast)
@@ -67,6 +68,8 @@ export function App() {
   const [drinkToasts, setDrinkToasts] = useState<DrinkEvent[]>([]);
   const [showQr, setShowQr] = useState(false);
   const [showDrinkBoard, setShowDrinkBoard] = useState(false);
+  const [showPlayerManager, setShowPlayerManager] = useState(false);
+  const [pendingRestart, setPendingRestart] = useState(false);
   const [showRules, setShowRules] = useState(false);
 
   const notifyError = useCallback((msg: string) => {
@@ -257,8 +260,10 @@ export function App() {
             room={room}
             isHost={isHost}
             onOpenQr={() => setShowQr(true)}
+            onOpenPlayers={() => setShowPlayerManager(true)}
             onOpenDrinkBoard={() => setShowDrinkBoard(true)}
             onReturnToParty={async () => {
+              setPendingRestart(false);
               const res = await emitAck('party:returnToParty');
               if (!res.ok && res.error) notifyError(res.error);
             }}
@@ -287,6 +292,7 @@ export function App() {
                 <MissCardView
                   view={gameBundle.view as never}
                   myPlayerId={profile.playerId}
+                  isHost={isHost}
                   onAction={dispatchGameAction}
                   onTone={triggerTone}
                 />
@@ -482,6 +488,57 @@ export function App() {
       )}
 
       {showQr && room && <QrModal code={room.code} onClose={() => setShowQr(false)} />}
+
+      {showPlayerManager && room && (
+        <PlayerManagerModal
+          players={room.players}
+          myPlayerId={profile.playerId}
+          isHost={isHost}
+          activeGameId={room.activeGame?.gameId ?? null}
+          pendingRestart={pendingRestart}
+          onAddPlayer={async (name, asBot) => {
+            const res = await emitAck<{ ok: boolean; error?: string; pendingRestart?: boolean }>(
+              'party:addCustomPlayer',
+              { name, asBot },
+            );
+            if (!res.ok && res.error) {
+              notifyError(res.error);
+              return;
+            }
+            triggerTone('tap');
+            if (res.pendingRestart) setPendingRestart(true);
+          }}
+          onRenamePlayer={async (playerId, name) => {
+            const res = await emitAck('party:renamePlayer', { playerId, name });
+            if (!res.ok && res.error) {
+              notifyError(res.error);
+              return;
+            }
+            if (playerId === profile.playerId) {
+              updateProfile({ name });
+            }
+            triggerTone('tap');
+          }}
+          onRemovePlayer={async (playerId) => {
+            const res = await emitAck<{ ok: boolean; error?: string; pendingRestart?: boolean }>(
+              'party:removeCustomPlayer',
+              { playerId },
+            );
+            if (!res.ok && res.error) {
+              notifyError(res.error);
+              return;
+            }
+            triggerTone('tap');
+            if (res.pendingRestart) setPendingRestart(true);
+          }}
+          onRestartGame={async () => {
+            const res = await emitAck('party:restartGame');
+            if (!res.ok && res.error) notifyError(res.error);
+            else setPendingRestart(false);
+          }}
+          onClose={() => setShowPlayerManager(false)}
+        />
+      )}
 
       {showDrinkBoard && room && (
         <DrinkBoardModal

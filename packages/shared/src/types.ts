@@ -38,6 +38,7 @@ export interface GamePlayer {
   id: string;
   name: string;
   isBot: boolean;
+  isGuest?: boolean; // 房主代管的线下同桌玩家
 }
 
 export interface PartyPlayer extends GamePlayer {

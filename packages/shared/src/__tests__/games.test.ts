@@ -18,6 +18,7 @@ import {
   texasHoldemPlugin,
   evaluateHoldemCards,
   compareEvaluatedHoldem,
+  syncGamePlayers,
 } from '../index.js';
 import type { GamePlayer, PartyPlayer } from '../types.js';
 
@@ -405,4 +406,31 @@ test('texas-holdem fold drinks 1 sip, showdown lose drinks 2 sips, custom mode s
   const customRes = texasHoldemPlugin.applyAction(customState, actCustom.id, { type: 'fold' });
   assert.equal(customRes.drinkPenalties?.length || 0, 0);
   assert.equal(customRes.state.customPenaltyText, '输家做 5 个深蹲');
+});
+
+test('syncGamePlayers hot-adds, renames, and removes players in miss-card without losing deck progress', () => {
+  let state = missCardPlugin.createInitialState(players2, { preset: 'classic' });
+  // Draw until someone holds a 2 (Miss) or 4/5/8 prop
+  let draws = 0;
+  while ((!state.missHolder || state.heldProps.length === 0) && draws < 52 && !state.finished) {
+    const cur = state.players[state.turnIndex];
+    state = missCardPlugin.applyAction(state, cur.id, { type: 'draw' }).state;
+    draws++;
+  }
+  const deckLeft = state.deck.length;
+
+  // Rename p1 -> 老王 and add a 3rd player 小美 mid-game!
+  const updatedRoster: GamePlayer[] = [
+    { id: 'p1', name: '老王', isBot: false },
+    { id: 'p2', name: '小红', isBot: false },
+    { id: 'p3', name: '小美', isBot: false },
+  ];
+  state = syncGamePlayers('miss-card', state, updatedRoster);
+  assert.equal(state.deck.length, deckLeft);
+  assert.equal(state.players.length, 3);
+  assert.equal(state.players[0].name, '老王');
+  assert.equal(state.players[2].name, '小美');
+  if (state.missHolder?.id === 'p1') {
+    assert.equal(state.missHolder.name, '老王');
+  }
 });

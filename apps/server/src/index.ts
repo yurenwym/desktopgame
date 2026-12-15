@@ -198,6 +198,43 @@ io.on('connection', (socket) => {
     ack?.(res.error ? { ok: false, error: res.error } : { ok: true });
   });
 
+  socket.on(
+    'party:addCustomPlayer',
+    (payload: { name: string; asBot?: boolean }, ack?: (res: unknown) => void) => {
+      const res = partyManager.addCustomPlayer(socket.id, payload?.name || '', Boolean(payload?.asBot));
+      ack?.(
+        res.error
+          ? { ok: false, error: res.error }
+          : { ok: true, pendingRestart: Boolean(res.pendingRestart) },
+      );
+    },
+  );
+
+  socket.on(
+    'party:renamePlayer',
+    (payload: { playerId: string; name: string }, ack?: (res: unknown) => void) => {
+      const res = partyManager.renamePlayer(socket.id, payload?.playerId || '', payload?.name || '');
+      ack?.(res.error ? { ok: false, error: res.error } : { ok: true });
+    },
+  );
+
+  socket.on(
+    'party:removeCustomPlayer',
+    (payload: { playerId: string }, ack?: (res: unknown) => void) => {
+      const res = partyManager.removeCustomPlayer(socket.id, payload?.playerId || '');
+      ack?.(
+        res.error
+          ? { ok: false, error: res.error }
+          : { ok: true, pendingRestart: Boolean(res.pendingRestart) },
+      );
+    },
+  );
+
+  socket.on('party:restartGame', (ack?: (res: unknown) => void) => {
+    const res = partyManager.restartActiveGame(socket.id);
+    ack?.(res.error ? { ok: false, error: res.error } : { ok: true });
+  });
+
   socket.on('party:chat', (payload: { text: string }, ack?: (res: unknown) => void) => {
     const res = partyManager.sendChat(socket.id, payload?.text || '');
     ack?.(res.error ? { ok: false, error: res.error } : { ok: true });
