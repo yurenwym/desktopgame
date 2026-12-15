@@ -1,0 +1,22 @@
+{
+  "name": "desktopgame",
+  "version": "0.1.0",
+  "private": true,
+  "description": "聚一局 — 简约风朋友聚会桌游与酒局平台（线上联机 + 线下同桌）",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,yellow \"npm run dev -w @desktopgame/server\" \"npm run dev -w @desktopgame/web\"",
+    "build": "npm run build -w @desktopgame/shared && npm run build -w @desktopgame/web && npm run build -w @desktopgame/server",
+    "start": "npm run start -w @desktopgame/server",
+    "test": "npm run test -w @desktopgame/shared",
+    "typecheck": "npm run typecheck -w @desktopgame/shared && npm run typecheck -w @desktopgame/server && npm run typecheck -w @desktopgame/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

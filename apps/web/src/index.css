@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #131210;
+  --surface: #1b1916;
+  --surface-2: #24211d;
+  --border: rgba(255, 248, 236, 0.085);
+  --border-strong: rgba(255, 248, 236, 0.16);
+  --ink: #f2ede6;
+  --muted: #938c82;
+  --accent: #d4a36a;
+  --accent-ink: #171410;
+  --danger: #c66258;
+  --sage: #6fa384;
+}
+
+:root[data-theme='light'] {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-2: #efece5;
+  --border: rgba(24, 21, 17, 0.09);
+  --border-strong: rgba(24, 21, 17, 0.18);
+  --ink: #1d1b18;
+  --muted: #6e685f;
+  --accent: #b37d41;
+  --accent-ink: #ffffff;
+  --danger: #b84a40;
+  --sage: #3f7a58;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+.card-surface {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.card-elevated {
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.btn-primary {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background-color: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.btn-ghost:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.text-muted {
+  color: var(--muted);
+}
+
+.border-subtle {
+  border-color: var(--border);
+}
+
+@keyframes subtlePop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-pop {
+  animation: subtlePop 0.2s ease-out both;
+}
+
+/* Custom thin scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(147, 140, 130, 0.28);
+  border-radius: 999px;
+}
